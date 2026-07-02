@@ -1,0 +1,44 @@
+[
+{
+  "directory": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build",
+  "command": "/usr/bin/c++ -DlibTMQGP_EXPORTS -I/usr/include/python3.12 -I/opt/anaconda3/include -I/usr/lib/python3/dist-packages/numpy/core/include -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark -isystem /usr/include/eigen3  -fPIC -g -Ofast -std=c++2a  -g -std=gnu++14 -fPIC -o CMakeFiles/libTMQGP.dir/TMQGP/IntGSL.cpp.o -c /home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/IntGSL.cpp",
+  "file": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/IntGSL.cpp",
+  "output": "CMakeFiles/libTMQGP.dir/TMQGP/IntGSL.cpp.o"
+},
+{
+  "directory": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build",
+  "command": "/usr/bin/c++ -DlibTMQGP_EXPORTS -I/usr/include/python3.12 -I/opt/anaconda3/include -I/usr/lib/python3/dist-packages/numpy/core/include -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark -isystem /usr/include/eigen3  -fPIC -g -Ofast -std=c++2a  -g -std=gnu++14 -fPIC -o CMakeFiles/libTMQGP.dir/TMQGP/Interpolator.cpp.o -c /home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/Interpolator.cpp",
+  "file": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/Interpolator.cpp",
+  "output": "CMakeFiles/libTMQGP.dir/TMQGP/Interpolator.cpp.o"
+},
+{
+  "directory": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build",
+  "command": "/usr/bin/c++ -DlibTMQGP_EXPORTS -I/usr/include/python3.12 -I/opt/anaconda3/include -I/usr/lib/python3/dist-packages/numpy/core/include -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark -isystem /usr/include/eigen3  -fPIC -g -Ofast -std=c++2a  -g -std=gnu++14 -fPIC -o CMakeFiles/libTMQGP.dir/TMQGP/Meson_PhaseShift_and_Pressure.cpp.o -c /home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/Meson_PhaseShift_and_Pressure.cpp",
+  "file": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/Meson_PhaseShift_and_Pressure.cpp",
+  "output": "CMakeFiles/libTMQGP.dir/TMQGP/Meson_PhaseShift_and_Pressure.cpp.o"
+},
+{
+  "directory": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build",
+  "command": "/usr/bin/c++ -DlibTMQGP_EXPORTS -I/usr/include/python3.12 -I/opt/anaconda3/include -I/usr/lib/python3/dist-packages/numpy/core/include -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark -isystem /usr/include/eigen3  -fPIC -g -Ofast -std=c++2a  -g -std=gnu++14 -fPIC -o CMakeFiles/libTMQGP.dir/TMQGP/Meson_Polarization.cpp.o -c /home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/Meson_Polarization.cpp",
+  "file": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/Meson_Polarization.cpp",
+  "output": "CMakeFiles/libTMQGP.dir/TMQGP/Meson_Polarization.cpp.o"
+},
+{
+  "directory": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build",
+  "command": "/usr/bin/c++ -DlibTMQGP_EXPORTS -I/usr/include/python3.12 -I/opt/anaconda3/include -I/usr/lib/python3/dist-packages/numpy/core/include -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark -isystem /usr/include/eigen3  -fPIC -g -Ofast -std=c++2a  -g -std=gnu++14 -fPIC -o CMakeFiles/libTMQGP.dir/TMQGP/TMInterpolator_P.cpp.o -c /home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/TMInterpolator_P.cpp",
+  "file": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/TMInterpolator_P.cpp",
+  "output": "CMakeFiles/libTMQGP.dir/TMQGP/TMInterpolator_P.cpp.o"
+},
+{
+  "directory": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build",
+  "command": "/usr/bin/c++ -DlibTMQGP_EXPORTS -I/usr/include/python3.12 -I/opt/anaconda3/include -I/usr/lib/python3/dist-packages/numpy/core/include -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark -isystem /usr/include/eigen3  -fPIC -g -Ofast -std=c++2a  -g -std=gnu++14 -fPIC -o CMakeFiles/libTMQGP.dir/TMQGP/test.cpp.o -c /home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/test.cpp",
+  "file": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP/test.cpp",
+  "output": "CMakeFiles/libTMQGP.dir/TMQGP/test.cpp.o"
+},
+{
+  "directory": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build",
+  "command": "/usr/bin/c++ -DTMQGP_EXPORTS -I/usr/include/python3.12 -I/opt/anaconda3/include -I/usr/lib/python3/dist-packages/numpy/core/include -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/TMQGP -I/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark -isystem /usr/include/eigen3  -fPIC -g -Ofast -std=c++2a  -g -std=gnu++14 -fPIC -o CMakeFiles/TMQGP.dir/wrap.cpp.o -c /home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/wrap.cpp",
+  "file": "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/wrap.cpp",
+  "output": "CMakeFiles/TMQGP.dir/wrap.cpp.o"
+}
+]

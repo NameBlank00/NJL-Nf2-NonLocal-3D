@@ -1,0 +1,2 @@
+# Hashes of file build rules.
+7b8b57063ba44c1be91f8f63124540db /home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/wrap.cpp

@@ -1,0 +1,69 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"jsonFile" : "directory-.-Debug-f5ebdc15457944623624.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.1"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						1
+					]
+				}
+			],
+			"name" : "Debug",
+			"projects" : 
+			[
+				{
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "TMQGP",
+					"targetIndexes" : 
+					[
+						0,
+						1
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "TMQGP::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-TMQGP-Debug-1234df4a28b76ebfb089.json",
+					"name" : "TMQGP",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "libTMQGP::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-libTMQGP-Debug-eaaa70a62eb155714fd1.json",
+					"name" : "libTMQGP",
+					"projectIndex" : 0
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build",
+		"source" : "/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 6
+	}
+}
