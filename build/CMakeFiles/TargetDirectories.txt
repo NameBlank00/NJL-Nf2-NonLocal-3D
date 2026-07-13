@@ -1,4 +1,0 @@
-/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build/CMakeFiles/libTMQGP.dir
-/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build/CMakeFiles/TMQGP.dir
-/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build/CMakeFiles/edit_cache.dir
-/home/nameblank00/Documents/GitHub/SU-2-NJL-Diquark/build/CMakeFiles/rebuild_cache.dir

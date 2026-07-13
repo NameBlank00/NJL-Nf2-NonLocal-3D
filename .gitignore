@@ -1,0 +1,26 @@
+# CMake / build output
+build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CMakeDoxyfile.in
+CMakeDoxygenDefaults.cmake
+Makefile
+compile_commands.json
+
+# SWIG-generated
+wrap.cpp
+
+# compiled libraries and Python module (regenerate with cmake --build build)
+lib/
+bin/DirectUse
+
+# profiling / editor / OS noise
+*.trace/
+__pycache__/
+.cache/
+.DS_Store
+
+# scan outputs
+scripts/*.csv
+scripts/*.png

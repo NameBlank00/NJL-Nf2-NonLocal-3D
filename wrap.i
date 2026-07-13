@@ -1,4 +1,4 @@
-%module TMQGP
+%module SU2Diquark
 
 %include <std_map.i>
 %include <std_string.i>
@@ -47,12 +47,12 @@ typedef std::string String;
 #include <functional>
 #include <map>
 
-#include "TMQGP/Interpolator.h"
-#include "TMQGP/TMInterpolator_P.h"
-// #include "TMQGP/TMtotColorProvider.h"
-#include "TMQGP/test.h"
-#include "TMQGP/Meson_Polarization.h"
-#include "TMQGP/Meson_PhaseShift_and_Pressure.h"
+#include "SU2Diquark/Interpolator.h"
+#include "SU2Diquark/TMInterpolator_P.h"
+// #include "SU2Diquark/TMtotColorProvider.h"
+#include "SU2Diquark/test.h"
+#include "SU2Diquark/Meson_Polarization.h"
+#include "SU2Diquark/Meson_PhaseShift_and_Pressure.h"
 
 %}
 
@@ -72,11 +72,11 @@ typedef std::string String;
 %apply (double* INPLACE_ARRAY1, int DIM1) {(double* pole, int dimPole)};
 %apply (double* INPLACE_ARRAY1, int DIM1) {(double* width, int dimWidth)};
 %apply (double* INPLACE_ARRAY1, int DIM1) {(double* v, int dimV)};
-%include "TMQGP/Interpolator.h"
-%include "TMQGP/TMInterpolator_P.h"
-%include "TMQGP/test.h"
-%include "TMQGP/Meson_Polarization.h"
-%include "TMQGP/Meson_PhaseShift_and_Pressure.h"
+%include "SU2Diquark/Interpolator.h"
+%include "SU2Diquark/TMInterpolator_P.h"
+%include "SU2Diquark/test.h"
+%include "SU2Diquark/Meson_Polarization.h"
+%include "SU2Diquark/Meson_PhaseShift_and_Pressure.h"
 
 
 

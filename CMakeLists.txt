@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.1)
 # set(CMAKE_C_COMPILER "gcc")
 # set(CMAKE_CXX_COMPILER "g++")
 
-project(TMQGP)
+project(SU2Diquark)
 
 include(GenerateExportHeader)
 # find_package(libInterpolate REQUIRED)
@@ -15,6 +15,10 @@ set(CMAKE_CXX_STANDARD 14)
 if (UNIX)
 set(SWIG_EXEC swig)
 endif(UNIX)
+
+
+set(Python3_FIND_STRATEGY LOCATION)
+set(Python3_FIND_VIRTUALENV FIRST)
 
 find_package(Python3 COMPONENTS Interpreter Development NumPy)
 
@@ -29,13 +33,13 @@ endif()
 
 set(VERBOSE TRUE)
 
-file (GLOB_RECURSE libTMQGP_SRC
-    ${CMAKE_CURRENT_SOURCE_DIR}/TMQGP/*.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/TMQGP/*.h
+file (GLOB_RECURSE libSU2Diquark_SRC
+    ${CMAKE_CURRENT_SOURCE_DIR}/SU2Diquark/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/SU2Diquark/*.h
 )
 
-file (GLOB_RECURSE libTMQGP_HEADERS
-    ${CMAKE_CURRENT_SOURCE_DIR}/TMQGP/*.h
+file (GLOB_RECURSE libSU2Diquark_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/SU2Diquark/*.h
 )
 
 if (UNIX)
@@ -43,7 +47,7 @@ if (UNIX)
 include_directories(${Python3_INCLUDE_DIRS})
 include_directories("/opt/anaconda3/include/")
 include_directories(${Python3_NumPy_INCLUDE_DIRS})
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/TMQGP)
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/SU2Diquark)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/)
 
 # include_directories("/opt/homebrew/Cellar/gsl/2.8/include")
@@ -70,42 +74,46 @@ endif (UNIX)
 
 set(LIBRARY_OUTPUT_PATH ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 
-add_library(libTMQGP SHARED ${libTMQGP_SRC})
+add_library(libSU2Diquark SHARED ${libSU2Diquark_SRC})
 
-set_target_properties(libTMQGP PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
+set_target_properties(libSU2Diquark PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
 
 # set_property(TARGET EosStudio
 #    PROPERTY VS_PACKAGE_REFERENCES "boost_1.7.0"
 # )
 
-add_library(TMQGP SHARED ${CMAKE_CURRENT_SOURCE_DIR}/wrap.cpp
+add_library(SU2Diquark SHARED ${CMAKE_CURRENT_SOURCE_DIR}/wrap.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/wrap.i)
 
 # add_executable(DirectUse ${CMAKE_CURRENT_SOURCE_DIR}/DirectUse.cpp)
 
 if (APPLE)
-set_property(TARGET libTMQGP APPEND PROPERTY LINK_FLAGS "-flat_namespace -undefined suppress")
-set_property(TARGET DirectUse APPEND PROPERTY LINK_FLAGS "-flat_namespace -undefined suppress")
+set_property(TARGET libSU2Diquark APPEND PROPERTY LINK_FLAGS "-flat_namespace -undefined suppress")
+# set_property(TARGET DirectUse APPEND PROPERTY LINK_FLAGS "-flat_namespace -undefined suppress")
 
-set_property(TARGET TMQGP APPEND PROPERTY LINK_FLAGS "-flat_namespace -undefined suppress")
+set_property(TARGET SU2Diquark APPEND PROPERTY LINK_FLAGS "-flat_namespace -undefined suppress")
 endif(APPLE)
-# add_executable(TMQGP_mpi ${CMAKE_CURRENT_SOURCE_DIR}/TMQGP_mpi.cpp)
+# add_executable(SU2Diquark_mpi ${CMAKE_CURRENT_SOURCE_DIR}/SU2Diquark_mpi.cpp)
 
 
-set_target_properties(TMQGP PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
+set_target_properties(SU2Diquark PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
 
-set_target_properties(TMQGP PROPERTIES RUNTIME_OUTPUT_DIRECTORY
+set_target_properties(SU2Diquark PROPERTIES RUNTIME_OUTPUT_DIRECTORY
     "${CMAKE_CURRENT_SOURCE_DIR}/bin")
 
-set_target_properties(TMQGP PROPERTIES PREFIX _)
-set_target_properties(TMQGP PROPERTIES IMPORT_PREFIX _)
-#set_target_properties(TMQGP PROPERTIES RELW "_rd")
+set_target_properties(SU2Diquark PROPERTIES PREFIX _)
+set_target_properties(SU2Diquark PROPERTIES IMPORT_PREFIX _)
+#set_target_properties(SU2Diquark PROPERTIES RELW "_rd")
 if (WIN32)
-set_target_properties(TMQGP PROPERTIES SUFFIX .pyd)
+set_target_properties(SU2Diquark PROPERTIES SUFFIX .pyd)
 endif (WIN32)
-set_target_properties(TMQGP PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
-add_dependencies(TMQGP libTMQGP)
-# add_dependencies(DirectUse libTMQGP)
+if (APPLE)
+# Python only imports extension modules named _SU2Diquark.so, not .dylib
+set_target_properties(SU2Diquark PROPERTIES SUFFIX .so)
+endif (APPLE)
+set_target_properties(SU2Diquark PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
+add_dependencies(SU2Diquark libSU2Diquark)
+# add_dependencies(DirectUse libSU2Diquark)
 
 
 
@@ -120,24 +128,24 @@ add_dependencies(TMQGP libTMQGP)
 #)
 
 if (UNIX)
-target_link_libraries(TMQGP ${GSL_LIBRARIES} lapack ${Python3_LIBRARIES} libTMQGP ${MPI_CXX_LIBRARIES} Eigen3::Eigen)
-target_link_libraries(libTMQGP ${GSL_LIBRARIES} lapack ${Python3_LIBRARIES} ${MPI_CXX_LIBRARIES} Eigen3::Eigen)
-# target_link_libraries(DirectUse ${GSL_LIBRARIES} lapack ${Python3_LIBRARIES} libTMQGP ${MPI_CXX_LIBRARIES} Eigen3::Eigen)
-# target_link_libraries(TMQGP_mpi gsl gslcblas lapack ${Python3_LIBRARIES} libTMQGP ${MPI_CXX_LIBRARIES})
+target_link_libraries(SU2Diquark ${GSL_LIBRARIES} lapack ${Python3_LIBRARIES} libSU2Diquark ${MPI_CXX_LIBRARIES} Eigen3::Eigen)
+target_link_libraries(libSU2Diquark ${GSL_LIBRARIES} lapack ${Python3_LIBRARIES} ${MPI_CXX_LIBRARIES} Eigen3::Eigen)
+# target_link_libraries(DirectUse ${GSL_LIBRARIES} lapack ${Python3_LIBRARIES} libSU2Diquark ${MPI_CXX_LIBRARIES} Eigen3::Eigen)
+# target_link_libraries(SU2Diquark_mpi gsl gslcblas lapack ${Python3_LIBRARIES} libSU2Diquark ${MPI_CXX_LIBRARIES})
 endif(UNIX)
 
 
 if (WIN32)
-target_link_libraries(TMQGP gsl cblas blas blas_nowrap levmar lapack python38 vcf2c libTMQGP gslbase Tdbase StackTrace)
-target_link_libraries(libTMQGP gsl cblas blas blas_nowrap levmar lapack python38 vcf2c gslbase Tdbase StackTrace)
+target_link_libraries(SU2Diquark gsl cblas blas blas_nowrap levmar lapack python38 vcf2c libSU2Diquark gslbase Tdbase StackTrace)
+target_link_libraries(libSU2Diquark gsl cblas blas blas_nowrap levmar lapack python38 vcf2c gslbase Tdbase StackTrace)
 endif(WIN32)
 
 # WES stands for wrapEosStudio
-get_target_property(WES_RUNTIME_OUTPUT_DIRECTORY TMQGP RUNTIME_OUTPUT_DIRECTORY)
+get_target_property(WES_RUNTIME_OUTPUT_DIRECTORY SU2Diquark RUNTIME_OUTPUT_DIRECTORY)
 
 if(WIN32)
 link_directories(${LIBRARY_OUTPUT_PATH})
-link_directories(${libTMQGP_RUNTIME_OUTPUT_DIRECTORY})
+link_directories(${libSU2Diquark_RUNTIME_OUTPUT_DIRECTORY})
 endif(WIN32)
 
 #set (SWIGCOMMAND "${SWIG_EXEC} -DSWIG_PYTHON_LEGACY_BOOL -I${CMAKE_CURRENT_SOURCE_DIR}/EosStudio -c++ -python -o ${CMAKE_CURRENT_SOURCE_DIR}/wrap.cpp 
@@ -157,7 +165,7 @@ if (DOXYGEN_FOUND)
 
     doxygen_add_docs(
         doxygen
-        ${CMAKE_CURRENT_SOURCE_DIR}/TMQGP
+        ${CMAKE_CURRENT_SOURCE_DIR}/SU2Diquark
         ${CMAKE_CURRENT_SOURCE_DIR}/EosStudio
         ${CMAKE_CURRENT_SOURCE_DIR}/wrap.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/wrap.i
@@ -174,7 +182,7 @@ OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/wrap.cpp
 	#message(WARNING "Swig_exec=${SWIG_EXEC}")
 COMMAND ${SWIG_EXEC} -DSWIG_PYTHON_LEGACY_BOOL -I${CMAKE_CURRENT_SOURCE_DIR}/EosStudio -c++ -python -keyword -o ${CMAKE_CURRENT_SOURCE_DIR}/wrap.cpp -outdir ${CMAKE_CURRENT_SOURCE_DIR}/lib/ ${CMAKE_CURRENT_SOURCE_DIR}/wrap.i
 DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/wrap.i
-DEPENDS ${libTMQGP_HEADERS}
+DEPENDS ${libSU2Diquark_HEADERS}
 )
 
 
@@ -189,5 +197,5 @@ DEPENDS ${libTMQGP_HEADERS}
 # endif(UNIX)
 
 # if(WIN32)
-# target_link_libraries(DirectUse gsl cblas blas blas_nowrap levmar lapack libTMQGP python38 vcf2c gslbase Tdbase)
+# target_link_libraries(DirectUse gsl cblas blas blas_nowrap levmar lapack libSU2Diquark python38 vcf2c gslbase Tdbase)
 # endif(WIN32)
