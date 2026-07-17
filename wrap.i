@@ -53,6 +53,7 @@ typedef std::string String;
 #include "SU2Diquark/test.h"
 #include "SU2Diquark/Meson_Polarization.h"
 #include "SU2Diquark/Meson_PhaseShift_and_Pressure.h"
+#include "SU2Diquark/NonLocal_Diquark.h"
 
 %}
 
@@ -77,6 +78,7 @@ typedef std::string String;
 %include "SU2Diquark/test.h"
 %include "SU2Diquark/Meson_Polarization.h"
 %include "SU2Diquark/Meson_PhaseShift_and_Pressure.h"
+%include "SU2Diquark/NonLocal_Diquark.h"
 
 
 
