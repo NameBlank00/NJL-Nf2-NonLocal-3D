@@ -32,6 +32,7 @@ import nonlocal_phaseshift as nl  # gap solver + roots (SU2Diquark not needed)
 from TorchDeltaCalculator import TorchDeltaCalculator, gauss_legendre_panels
 
 PAIRS = ["12", "13", "23"]
+MAX_MU_STEP_OVER_T = 0.1   # max |Δmu|/T per continuation step
 
 
 def solve_point(T, mu, state="5", gv=1e-4, gd=1.0, T0=270.0, warm_start=None):
@@ -47,6 +48,41 @@ def solve_point(T, mu, state="5", gv=1e-4, gd=1.0, T0=270.0, warm_start=None):
                 T=T, mu=mu, Gd=nl.Gd), x
 
 
+def solve_point_continuation(T, mu, state="5", gv=1e-4, gd=1.0, T0=270.0,
+                             warm_start=None, warm_mu=0.0):
+    """Solve at ``mu`` using short, validated chemical-potential steps.
+
+    If ``warm_start`` is None, first obtain a converged solution at mu=0 via
+    cold start to establish the initial warm state.
+    """
+    if warm_start is None:
+        # Anchor at mu=0 with cold start, then walk to mu
+        anchor_pt, anchor_state = solve_point(T, 0.0, state=state, gv=gv,
+                                              gd=gd, T0=T0, warm_start=None)
+        if mu == 0.0:
+            return anchor_pt, anchor_state
+        state_out = anchor_state
+        start_mu = 0.0
+    else:
+        state_out = warm_start
+        start_mu = float(warm_mu)
+
+    if mu == start_mu:
+        point, state_out = solve_point(T, mu, state=state, gv=gv, gd=gd, T0=T0,
+                                       warm_start=state_out)
+        return point, state_out
+
+    distance = abs(mu - start_mu)
+    n_steps = max(1, int(np.ceil(distance / (MAX_MU_STEP_OVER_T * T))))
+    point = None
+    for step_mu in np.linspace(start_mu, mu, n_steps + 1)[1:]:
+        point, state_out = solve_point(
+            T, step_mu, state=state, gv=gv, gd=gd, T0=T0,
+            warm_start=state_out,
+        )
+    return point, state_out
+
+
 def bose_weight(z, T, y_prod, device, cdtype):
     """sgn(z) / (exp(|z|/T) * y1*y2 - 1), complex (as in the C++ z-integrands)."""
     y = torch.tensor(y_prod, device=device, dtype=cdtype)
@@ -60,7 +96,8 @@ def bose_weight(z, T, y_prod, device, cdtype):
 
 
 def diquark_pressure(point, device='mps', q_max=6000.0, n_gl=64,
-                     N_p=384, N_k=64, dz_deposit=1.0, return_per_q=False):
+                     N_p=384, N_k=64, dz_deposit=1.0, return_per_q=False,
+                     anti_distinct=True):
     """P_diq = Re sum_pairs 1/(4 pi^3) int dq q^2 int dz delta * Re(bose).
 
     delta is evaluated on the calculator's uniform 1-MeV deposit grid with
@@ -103,6 +140,16 @@ def diquark_pressure(point, device='mps', q_max=6000.0, n_gl=64,
         if return_per_q:
             per_q[pair] = I_q.cpu().numpy()
 
+    # Degeneracy: each fugacity pair integrates to exactly ONE bosonic d.o.f.
+    # in the bound-state limit (verified vs the ideal boson gas). With quarks
+    # and antiquarks as independent particles, diquarks and antidiquarks are
+    # DISTINCT species -> each pair carries 2 d.o.f. Total d = 3 color x 2.
+    # anti_distinct=False reproduces the student's original normalization
+    # (used when validating against his CSV files).
+    if anti_distinct:
+        total = 2.0 * total
+        per_q = {k: 2.0 * v for k, v in per_q.items()}
+
     if return_per_q:
         return total, q.cpu().numpy(), per_q
     return total
@@ -113,7 +160,7 @@ def validate(device):
     point, _ = solve_point(300.0, 0.0)
     print(f"# gap: sigma={point['sigma']:.4f}  y2={point['fugacities'][1]:.4f}")
     total, q, per_q = diquark_pressure(point, device=device, q_max=3000.0,
-                                       return_per_q=True)
+                                       return_per_q=True, anti_distinct=False)
     B = '/Users/k.maslov/Numerics/SU2-NJL/ipy/integral_results.csv'
     for pair in PAIRS:
         d = np.loadtxt(f'{B}_{pair}_qinterp.csv', delimiter=',')

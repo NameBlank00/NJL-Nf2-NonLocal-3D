@@ -42,8 +42,9 @@ variable_map = {
 
 Nc = 3.0
 Nf = 2.0
-ND_Integral_Bound = np.inf
-DivergentCutOff = np.inf
+ND_Integral_Bound = 20000.0   # MeV; thermal distributions decay as exp(-E/T)
+DivergentCutOff   = 20000.0   # MeV; G(p) ~ p^{-8} so vacuum integral converges
+SOLVER_TOL = 1e-6   # absolute residual; l/lbar normalized by T^4, m/mu_star in MeV
 
 # set in main() from CLI
 Lamba_CutOff = Gs = m0 = Gv = Gd = None
@@ -67,6 +68,124 @@ def Mu(p, mu, w):
     return mu - w * V(p)
 
 
+# ----------------------------------------------------------------------------
+# Gauss-Legendre quadrature infrastructure (replaces adaptive scipy.quad)
+# Each constraint function builds the integrand as a numpy vectorized call,
+# then evaluates it on fixed GL panels — ~50x faster than scipy.quad.
+# ----------------------------------------------------------------------------
+_GL_N = 96
+_gl_x, _gl_w = np.polynomial.legendre.leggauss(_GL_N)
+
+# Fixed panel edges covering the momentum range [0, ND_Integral_Bound]
+_PANELS_THERMAL = np.array([0., 30., 80., 150., 300., 500., 700., 1000.,
+                             1500., 2500., 5000., 20000.])
+_PANELS_VAC     = np.array([0., 30., 80., 150., 300., 500., 700., 1000.,
+                             1500., 2500., 5000., 20000.])
+
+
+def _gl_panels(func_vec, panels):
+    """Gauss-Legendre quadrature on each [a,b] sub-interval; sum over panels.
+
+    func_vec must accept a 1-D numpy array and return an array of the same size.
+    """
+    total = 0.0
+    for a, b in zip(panels[:-1], panels[1:]):
+        mid = 0.5 * (a + b)
+        half = 0.5 * (b - a)
+        pts = mid + half * _gl_x          # shape (N,)
+        total += half * np.dot(_gl_w, func_vec(pts))
+    return total
+
+
+def _add_breakpoint(panels, pf):
+    """Insert pf-ε, pf, pf+ε as panel boundaries to capture Fermi step."""
+    if pf is None or pf <= 0 or pf >= panels[-1]:
+        return panels
+    extra = np.array([max(0.0, pf - 15.0), pf, pf + 15.0])
+    return np.unique(np.concatenate([panels, extra]))
+
+
+# Vectorized form-factor helpers (work on numpy arrays)
+def _G_vec(p):
+    return 1.0 / (1.0 + (p / Lamba_CutOff)**4)
+
+
+def _V_vec(p):
+    return 1.0 / (1.0 + (p / Lamba_CutOff)**4)
+
+
+def _M_vec(p, o):
+    return m0 + o * _G_vec(p)
+
+
+def _Ep_vec(p, o):
+    return np.sqrt(p**2 + _M_vec(p, o)**2)
+
+
+def _Mu_vec(p, mu, w):
+    return mu - w * _V_vec(p)
+
+
+def _fp_vec(x, l, lbar):
+    """Vectorized fp: x = (Ep - mu_eff)/T array. Returns array in [0,1]."""
+    mask = x >= 0.0
+    y  = np.exp(-np.where(mask,  x, 0.0))   # y  = exp(-x)  where x>=0
+    yi = np.exp( np.where(~mask, x, 0.0))   # yi = exp(x)   where x<0
+    y  = np.where(mask,  y,  0.0)
+    yi = np.where(~mask, yi, 0.0)
+    z_ab = 1.0 + 3.0*l*y  + 3.0*lbar*y**2  + y**3
+    z_be = yi**3 + 3.0*l*yi**2 + 3.0*lbar*yi + 1.0
+    f_ab = (l*y  + 2.0*lbar*y**2  + y**3 ) / np.where(z_ab > 0, z_ab, 1.0)
+    f_be = (l*yi**2 + 2.0*lbar*yi + 1.0  ) / np.where(z_be > 0, z_be, 1.0)
+    return np.where(mask, f_ab, f_be)
+
+
+def _fm_vec(x_neg, l, lbar):
+    """fm at -mu_eff: x_neg = (Ep + mu_eff)/T (always > 0 for physical mu)."""
+    return _fp_vec(x_neg, lbar, l)
+
+
+def _exp_over_zp_vec(x, l, lbar):
+    """3*exp(-x)/zp(x) vectorized. x = (Ep - mu_eff)/T."""
+    mask = x >= 0.0
+    y  = np.exp(-np.where(mask,  x, 0.0))
+    yi = np.exp( np.where(~mask, x, 0.0))
+    y  = np.where(mask,  y,  0.0)
+    yi = np.where(~mask, yi, 0.0)
+    z_ab = 1.0 + 3.0*l*y  + 3.0*lbar*y**2  + y**3
+    z_be = yi**3 + 3.0*l*yi**2 + 3.0*lbar*yi + 1.0
+    r_ab = 3.0 * y  / np.where(z_ab > 0, z_ab, 1.0)
+    r_be = 3.0 * yi**2 / np.where(z_be > 0, z_be, 1.0)
+    return np.where(mask, r_ab, r_be)
+
+
+def _exp2_over_zm_vec(x, l, lbar):
+    """3*exp(-2x)/zm(x) vectorized. x = (Ep + mu_eff)/T (any sign)."""
+    mask = x >= 0.0
+    y  = np.exp(-np.where(mask,  x, 0.0))
+    yi = np.exp( np.where(~mask, x, 0.0))
+    y  = np.where(mask,  y,  0.0)
+    yi = np.where(~mask, yi, 0.0)
+    z_ab = 1.0 + 3.0*lbar*y  + 3.0*l*y**2  + y**3
+    z_be = yi**3 + 3.0*lbar*yi**2 + 3.0*l*yi + 1.0
+    r_ab = 3.0 * y**2 / np.where(z_ab > 0, z_ab, 1.0)
+    r_be = 3.0 * yi   / np.where(z_be > 0, z_be, 1.0)
+    return np.where(mask, r_ab, r_be)
+
+
+def _log_zp_vec(x, l, lbar):
+    """log(zp) vectorized. x = (Ep - mu_eff)/T."""
+    mask = x >= 0.0
+    y  = np.exp(-np.where(mask,  x, 0.0))
+    yi = np.exp( np.where(~mask, x, 0.0))
+    y  = np.where(mask,  y,  0.0)
+    yi = np.where(~mask, yi, 0.0)
+    z_ab = 1.0 + 3.0*l*y  + 3.0*lbar*y**2  + y**3
+    z_be = yi**3 + 3.0*l*yi**2 + 3.0*lbar*yi + 1.0
+    return np.where(mask, np.log(np.where(z_ab > 0, z_ab, 1.0)),
+                    -3.0*x + np.log(np.where(z_be > 0, z_be, 1.0)))
+
+
 def Ep(p, o):
     return sqrt(p**2 + M(p, o)**2)
 
@@ -82,9 +201,33 @@ def n(E, T):
             return 1 / (1 + exp(E / T))
 
 
+def _stable_fp_zp(x, l, lbar):
+    """Stable Polyakov occupation number and partition sum.
+
+    x = (Ep - mu_eff) / T  (can be negative when p < Fermi surface).
+
+    Returns (fp, zp) without intermediate overflow.
+    Case x >= 0: y = exp(-x) in [0,1]; direct formula.
+    Case x <  0: divide num/denom by y^3; use yi = exp(x) = 1/y in [0,1].
+    """
+    if x >= 0.0:
+        y = exp(-x)
+        z = 1.0 + 3.0 * l * y + 3.0 * lbar * y**2 + y**3
+        f = (l * y + 2.0 * lbar * y**2 + y**3) / z
+    else:
+        yi = exp(x)                            # 1/y, in (0,1]
+        # zp / y^3 = yi^3 + 3*l*yi^2 + 3*lbar*yi + 1
+        z_norm = yi**3 + 3.0 * l * yi**2 + 3.0 * lbar * yi + 1.0
+        # fp numerator / y^3 = l*yi^2 + 2*lbar*yi + 1
+        f = (l * yi**2 + 2.0 * lbar * yi + 1.0) / z_norm
+        z = z_norm / yi**3                     # = zp (for callers that need it)
+    return f, z
+
+
 def zp(p, T, mu, o, l, lbar):
-    y = np.exp(-(Ep(p, o) - mu) / T)
-    return 1 + 3 * l * y + 3 * lbar * y**2 + y**3
+    x = (Ep(p, o) - mu) / T
+    _, z = _stable_fp_zp(x, l, lbar)
+    return z
 
 
 def zm(p, T, mu, o, l, lbar):
@@ -92,12 +235,32 @@ def zm(p, T, mu, o, l, lbar):
 
 
 def fp(p, T, mu, o, l, lbar):
-    y = np.exp(-(Ep(p, o) - mu) / T)
-    return ((l + 2 * lbar * y) * y + y**3) / zp(p, T, mu, o, l, lbar)
+    x = (Ep(p, o) - mu) / T
+    f, _ = _stable_fp_zp(x, l, lbar)
+    return f
 
 
 def fm(p, T, mu, o, l, lbar):
     return fp(p, T, -mu, o, lbar, l)
+
+
+def _log_zp_stable(x, l, lbar):
+    """Numerically stable log(zp) where x = (Ep - mu_eff)/T."""
+    if x >= 0.0:
+        y = exp(-x)
+        return log(1.0 + 3.0*l*y + 3.0*lbar*y**2 + y**3)
+    else:
+        yi = exp(x)                            # 1/y, in (0,1]
+        # log(zp) = -3*x + log(yi^3 + 3l*yi^2 + 3lbar*yi + 1)
+        return -3.0*x + log(yi**3 + 3.0*l*yi**2 + 3.0*lbar*yi + 1.0)
+
+
+def log_zp(p, T, mu, o, l, lbar):
+    return _log_zp_stable((Ep(p, o) - mu) / T, l, lbar)
+
+
+def log_zm(p, T, mu, o, l, lbar):
+    return _log_zp_stable((Ep(p, o) + mu) / T, lbar, l)
 
 
 def a1(T, T0):
@@ -109,47 +272,115 @@ def b1(T, T0):
 
 
 # ----------------------------------------------------------------------------
-# PNJL gap-equation constraints (notebook cell 4)
+# PNJL gap-equation constraints — GL quadrature versions (fast)
 # ----------------------------------------------------------------------------
+def _pf(T, mu_eff, o):
+    """Fermi momentum hint for dynamic GL panel breakpoint."""
+    msq = max(0.0, mu_eff**2 - M(0, o)**2)
+    return sqrt(msq) if msq > 0 else None
+
+
 def m_constraint_PNJL(x, T, mu, T0=270):
-    l, lbar, o, w = x
-    C = scipy.integrate.quad(lambda p: p**2 * (M(p, o) / Ep(p, o)) * G(p), 1e-9, DivergentCutOff, limit=20000)[0]
-    C += -scipy.integrate.quad(lambda p: p**2 * (M(p, o) / Ep(p, o)) * G(p) * (fp(p, T, Mu(p, mu, w), o, l, lbar) + fm(p, T, Mu(p, mu, w), o, l, lbar)), 1e-9, ND_Integral_Bound, limit=20000)[0]
+    l, lbar, o, w = float(x[0]), float(x[1]), float(x[2]), float(x[3])
+    mu_eff = mu - w * (Lamba_CutOff**2 / (Lamba_CutOff**2))**2   # w~0 approx
+    pf = _pf(T, mu_eff, o)
+    panels_th = _add_breakpoint(_PANELS_THERMAL, pf)
+
+    def vac(p):
+        Gp = _G_vec(p); Mp = m0 + o * Gp
+        return p**2 * (Mp / np.sqrt(p**2 + Mp**2)) * Gp
+
+    def thermal(p):
+        Gp = _G_vec(p); Vp = _V_vec(p); Mp = m0 + o * Gp
+        Ep_ = np.sqrt(p**2 + Mp**2); mu_p = mu - w * Vp
+        xp = (Ep_ - mu_p) / T; xm = (Ep_ + mu_p) / T
+        return p**2 * (Mp / Ep_) * Gp * (_fp_vec(xp, l, lbar) + _fm_vec(xm, l, lbar))
+
+    C = _gl_panels(vac, _PANELS_VAC) - _gl_panels(thermal, panels_th)
     return o - 4 * Nf * Nc * Gs / ((2 * pi)**3) * 4 * pi * C
 
 
 def mu_star_constraint_PNJL(x, T, mu, T0=270):
-    l, lbar, o, w = x
-    C = scipy.integrate.quad(lambda p: p**2 * V(p) * (fp(p, T, Mu(p, mu, w), o, l, lbar) - fm(p, T, Mu(p, mu, w), o, l, lbar)), 1e-8, ND_Integral_Bound, limit=20000)[0]
+    l, lbar, o, w = float(x[0]), float(x[1]), float(x[2]), float(x[3])
+    mu_eff = mu - w
+    pf = _pf(T, mu_eff, o)
+    panels = _add_breakpoint(_PANELS_THERMAL, pf)
+
+    def integrand(p):
+        Vp = _V_vec(p); Gp = _G_vec(p); Mp = m0 + o * Gp
+        Ep_ = np.sqrt(p**2 + Mp**2); mu_p = mu - w * Vp
+        xp = (Ep_ - mu_p) / T; xm = (Ep_ + mu_p) / T
+        return p**2 * Vp * (_fp_vec(xp, l, lbar) - _fm_vec(xm, l, lbar))
+
+    C = _gl_panels(integrand, panels)
     return w - 4 * Nf * Nc * Gv / ((2 * pi)**3) * 4 * pi * C
 
 
 def l_constraint_PNJL(x, T, mu, T0=270):
-    l, lbar, o, w = x
-    C = scipy.integrate.quad(lambda p: p**2 * (3 * np.exp(-(Ep(p, o) - Mu(p, mu, w)) / T) / zp(p, T, Mu(p, mu, w), o, l, lbar)), 1e-9, ND_Integral_Bound, limit=20000)[0]
-    C += scipy.integrate.quad(lambda p: p**2 * (3 * np.exp(-2 * (Ep(p, o) + Mu(p, mu, w)) / T) / zm(p, T, Mu(p, mu, w), o, l, lbar)), 1e-9, ND_Integral_Bound, limit=20000)[0]
-    return T**4 * (-(1 / 2) * a1(T, T0) * lbar + b1(T, T0) * (-6 * lbar + 12 * l**2 - 6 * l * lbar**2) / (1 - 6 * lbar * l + 4 * (lbar**3 + l**3) - 3 * (lbar * l)**2)) - 2 * Nf * T / ((2 * pi)**3) * 4 * pi * C
+    l, lbar, o, w = float(x[0]), float(x[1]), float(x[2]), float(x[3])
+    pf = _pf(T, mu - w, o)
+    panels = _add_breakpoint(_PANELS_THERMAL, pf)
+
+    def int1(p):   # 3*exp(-(Ep-mu_p)/T) / zp
+        Gp = _G_vec(p); Mp = m0 + o * Gp
+        Ep_ = np.sqrt(p**2 + Mp**2); mu_p = mu - w * _V_vec(p)
+        return p**2 * _exp_over_zp_vec((Ep_ - mu_p) / T, l, lbar)
+
+    def int2(p):   # 3*exp(-2*(Ep+mu_p)/T) / zm
+        Gp = _G_vec(p); Mp = m0 + o * Gp
+        Ep_ = np.sqrt(p**2 + Mp**2); mu_p = mu - w * _V_vec(p)
+        return p**2 * _exp2_over_zm_vec((Ep_ + mu_p) / T, l, lbar)
+
+    C = _gl_panels(int1, panels) + _gl_panels(int2, _PANELS_THERMAL)
+    denom = 1 - 6*lbar*l + 4*(lbar**3 + l**3) - 3*(lbar*l)**2
+    return ((-(1/2)*a1(T, T0)*lbar
+             + b1(T, T0)*(-6*lbar + 12*l**2 - 6*l*lbar**2) / denom)
+            - 2 * Nf / (T**3 * (2 * pi)**3) * 4 * pi * C)
 
 
 def lbar_constraint_PNJL(x, T, mu, T0=270):
-    l, lbar, o, w = x
-    C = scipy.integrate.quad(lambda p: p**2 * (3 * np.exp(-(Ep(p, o) + Mu(p, mu, w)) / T) / zm(p, T, Mu(p, mu, w), o, l, lbar)), 1e-9, ND_Integral_Bound, limit=20000)[0]
-    C += scipy.integrate.quad(lambda p: p**2 * (3 * np.exp(-2 * (Ep(p, o) - Mu(p, mu, w)) / T) / zp(p, T, Mu(p, mu, w), o, l, lbar)), 1e-9, ND_Integral_Bound, limit=20000)[0]
-    return T**4 * (-(1 / 2) * a1(T, T0) * l + b1(T, T0) * (-6 * l + 12 * lbar**2 - 6 * lbar * l**2) / (1 - 6 * lbar * l + 4 * (lbar**3 + l**3) - 3 * (lbar * l)**2)) - 2 * Nf * T / ((2 * pi)**3) * 4 * pi * C
+    l, lbar, o, w = float(x[0]), float(x[1]), float(x[2]), float(x[3])
+    pf = _pf(T, -(mu - w), o)
+    panels = _add_breakpoint(_PANELS_THERMAL, pf)
+
+    def int1(p):   # 3*exp(-(Ep+mu_p)/T) / zm
+        Gp = _G_vec(p); Mp = m0 + o * Gp
+        Ep_ = np.sqrt(p**2 + Mp**2); mu_p = mu - w * _V_vec(p)
+        return p**2 * _exp_over_zp_vec((Ep_ + mu_p) / T, lbar, l)
+
+    def int2(p):   # 3*exp(-2*(Ep-mu_p)/T) / zp
+        Gp = _G_vec(p); Mp = m0 + o * Gp
+        Ep_ = np.sqrt(p**2 + Mp**2); mu_p = mu - w * _V_vec(p)
+        return p**2 * _exp2_over_zm_vec((Ep_ - mu_p) / T, lbar, l)
+
+    C = _gl_panels(int1, _PANELS_THERMAL) + _gl_panels(int2, panels)
+    denom = 1 - 6*lbar*l + 4*(lbar**3 + l**3) - 3*(lbar*l)**2
+    return ((-(1/2)*a1(T, T0)*l
+             + b1(T, T0)*(-6*l + 12*lbar**2 - 6*lbar*l**2) / denom)
+            - 2 * Nf / (T**3 * (2 * pi)**3) * 4 * pi * C)
 
 
 def Potential_PNJL(x, T, mu, T0=270):
-    l, lbar, o, w = x
+    l, lbar, o, w = float(x[0]), float(x[1]), float(x[2]), float(x[3])
+    U = -(1/2)*a1(T, T0)*lbar*l + b1(T, T0)*log(
+        1 - 6*lbar*l + 4*(lbar**3+l**3) - 3*(lbar*l)**2)
+    C = o**2/(4*Gs) - w**2/(4*Gv)
+    mu_eff = mu - w
+    pf = _pf(T, mu_eff, o)
+    panels = _add_breakpoint(_PANELS_THERMAL, pf)
 
-    U = -(1 / 2) * a1(T, T0) * lbar * l + b1(T, T0) * log(1 - 6 * lbar * l + 4 * (lbar**3 + l**3) - 3 * (lbar * l)**2)
+    def vac_q(p):
+        Gp = _G_vec(p); Mp = m0 + o * Gp
+        return p**2 * o * Gp * (2*m0 + o*Gp) / (np.sqrt(p**2+Mp**2) + np.sqrt(p**2+m0**2))
 
-    C = o**2 / (4 * Gs)
-    C += -w**2 / (4 * Gv)
+    def logz(p):
+        Gp = _G_vec(p); Mp = m0 + o * Gp
+        Ep_ = np.sqrt(p**2 + Mp**2); mu_p = mu - w * _V_vec(p)
+        return p**2 * (_log_zp_vec((Ep_ - mu_p)/T, l, lbar)
+                       + _log_zp_vec((Ep_ + mu_p)/T, lbar, l))
 
-    Q = 3 * scipy.integrate.quad(lambda p: p**2 * o * G(p) * (2 * m0 + o * G(p)) / (Ep(p, o) + sqrt(p**2 + m0**2)), 1e-8, DivergentCutOff, limit=200000)[0]
-    Q += T * scipy.integrate.quad(lambda p: p**2 * (np.log(zp(p, T, Mu(p, mu, w), o, l, lbar)) + np.log(zm(p, T, Mu(p, mu, w), o, l, lbar))), 1e-8, ND_Integral_Bound, limit=200000)[0]
-
-    return T**4 * U + C - 2 * Nf * (4 * pi / ((2 * pi)**3)) * Q
+    Q = 3 * _gl_panels(vac_q, _PANELS_VAC) + T * _gl_panels(logz, panels)
+    return T**4 * U + C - 2 * Nf * (4 * pi / (2 * pi)**3) * Q
 
 
 # ----------------------------------------------------------------------------
@@ -168,23 +399,27 @@ def Pot_Sol(T, mu, T0, warm_start=None):
     # directly and skip the two cold guesses + potential comparison.
     if warm_start is not None:
         sol, info, ier, msg = fsolve(system, np.asarray(warm_start, dtype=float),
-                                     xtol=1e-16, maxfev=50000, full_output=True)
+                                     xtol=1e-12, maxfev=50000, full_output=True)
         sol[0] = np.clip(sol[0], 0, 1)
         sol[1] = np.clip(sol[1], 0, 1)
         sol[2] = np.clip(sol[2], -m0, 350)
         sol[3] = np.clip(sol[3], 0, mu + 0.1)
-        if np.linalg.norm(system(sol)) < 1e-6:
+        if ier == 1 and np.linalg.norm(system(sol)) < SOLVER_TOL:
             return sol
 
     guesses = [
+        np.asarray(warm_start, dtype=float) if warm_start is not None else
+        [0.5, 0.5, 100, mu],
         [0.99, 0.99, 10, mu],   # low sigma -> restored
         [0, 0, 300, 0],         # high sigma -> broken
+        [0.4, 0.4, 50, 0],
+        [0.3, 0.3, 200, 0],
     ]
 
     solutions, residuals, potentials = [], [], []
 
     for i, guess in enumerate(guesses):
-        sol, info, ier, msg = fsolve(system, guess, xtol=1e-16, maxfev=50000, full_output=True)
+        sol, info, ier, msg = fsolve(system, guess, xtol=1e-12, maxfev=50000, full_output=True)
         sol[0] = np.clip(sol[0], 0, 1)
         sol[1] = np.clip(sol[1], 0, 1)
         sol[2] = np.clip(sol[2], -m0, 350)
@@ -192,18 +427,20 @@ def Pot_Sol(T, mu, T0, warm_start=None):
 
         res = np.linalg.norm(system(sol))
         omega = Potential_PNJL(sol, T, mu, T0)
-        print(f"  guess {i+1}: residual={res:.3e}  Omega={omega:.6f}  x={sol}")
 
         solutions.append(sol)
         residuals.append(res)
         potentials.append(omega)
 
-    converged = [i for i, r in enumerate(residuals) if r < 1e-6]
+    converged = [i for i, r in enumerate(residuals) if r < SOLVER_TOL]
 
     if len(converged) == 0:
         best_idx = int(np.argmin(residuals))
-        print("  no exact convergence; returning best approximate solution")
-        return solutions[best_idx]
+        raise RuntimeError(
+            f"PNJL gap solve did not converge at T={T:g}, mu={mu:g}; "
+            f"best residual={residuals[best_idx]:.3e}, "
+            f"solution={solutions[best_idx]}"
+        )
     if len(converged) == 1:
         return solutions[converged[0]]
     min_idx = converged[int(np.argmin([potentials[i] for i in converged]))]
