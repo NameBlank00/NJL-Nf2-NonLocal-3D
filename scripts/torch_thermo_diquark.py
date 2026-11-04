@@ -285,7 +285,7 @@ def bose_weight(z, T, y_prod, device, cdtype):
 
 
 def Pion_pressure(point, device='mps', q_max=10000.0, n_gl=64,
-                     N_p=384, N_k=64, dz_deposit=1.0, return_per_q=False):
+                     N_p=384, N_k=64, dz_deposit=1.0, return_per_q=False, Landau=False):
 
     """P_diq = Re sum_pairs 1/(4 pi^3) int dq q^2 int dz delta * Re(bose).
 
@@ -308,7 +308,7 @@ def Pion_pressure(point, device='mps', q_max=10000.0, n_gl=64,
 
     calc = TorchPionCalculator(device=device, N_p=N_p, N_k=N_k,
                                 dz_deposit=dz_deposit,
-                                include_diag=False, include_mixed=True,
+                                include_diag=Landau, include_mixed=True,
                                 **pion_point)
 
     
@@ -395,7 +395,7 @@ def Pion_pressure(point, device='mps', q_max=10000.0, n_gl=64,
 
 
 def Sigma_pressure(point, device='mps', q_max=10000.0, n_gl=64,
-                     N_p=384, N_k=64, dz_deposit=1.0, return_per_q=False):
+                     N_p=384, N_k=64, dz_deposit=1.0, return_per_q=False, Landau=False):
 
     """P_diq = Re sum_pairs 1/(4 pi^3) int dq q^2 int dz delta * Re(bose).
 
@@ -418,7 +418,7 @@ def Sigma_pressure(point, device='mps', q_max=10000.0, n_gl=64,
 
     calc = TorchSigmaCalculator(device=device, N_p=N_p, N_k=N_k,
                                 dz_deposit=dz_deposit,
-                                include_diag=False, include_mixed=True,
+                                include_diag = Landau, include_mixed=True,
                                 **pion_point)
 
     
@@ -499,7 +499,7 @@ def Sigma_pressure(point, device='mps', q_max=10000.0, n_gl=64,
 
 def diquark_pressure(point, device='mps', q_max=10000.0, n_gl=64,
                      N_p=384, N_k=64, dz_deposit=1.0, return_per_q=False,
-                     anti_distinct=True):
+                     anti_distinct=True, Landau=False):
 
     """P_diq = Re sum_pairs 1/(4 pi^3) int dq q^2 int dz delta * Re(bose).
 
@@ -526,7 +526,7 @@ def diquark_pressure(point, device='mps', q_max=10000.0, n_gl=64,
 
     calc = calc_class(device=device, N_p=N_p, N_k=N_k,
                       dz_deposit=dz_deposit,
-                      include_diag=False, include_mixed=True, **diquark_point)
+                      include_diag=Landau, include_mixed=True, **diquark_point)
 
     if point['a_S'] == 0:
         q_cutoff = point['Lambda']

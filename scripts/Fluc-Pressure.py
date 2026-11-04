@@ -28,10 +28,12 @@ ap.add_argument("--no-polyakov", action="store_true")
 ap.add_argument("--Sigma", action="store_true")
 ap.add_argument("--Pion", action="store_true")
 ap.add_argument("--Diquark", action="store_true")
+ap.add_argument("--Landau", action="store_true")
 
 args = ap.parse_args()
 
 POLYAKOV = not args.no_polyakov
+LANDAU = args.Landau
 
 selected = [
     n for n in ["Sigma", "Pion", "Diquark"]
@@ -55,7 +57,7 @@ DEVICE = (
 )
 
 MU_FRAC = np.linspace(0, 1, 10)
-TRANGE = np.rint(np.linspace(200, 250, 10)).astype(int)
+TRANGE = np.rint(np.linspace(100, 300, 10)).astype(int)
 
 DIQ_KW = dict(
     device=DEVICE,
@@ -80,7 +82,8 @@ OUT = os.path.join(
 
 GAP_OUT = os.path.join(
     HERE,
-    "Model Gap Equations"
+    "Mean-Field Gap Equations",
+    "Pnjl" if POLYAKOV else "Njl"
 )
 
 os.makedirs(OUT, exist_ok=True)
@@ -96,16 +99,25 @@ gap_state = f"state{aS:g}_Gv{gv:g}"
 # FILE PATHS
 # ============================================================
 
+# Landau changes pressure filenames only
+if LANDAU:
+    pressure_prefix = "PressureWithLandau"
+    pressure_npz_prefix = "pressureWithLandau"
+else:
+    pressure_prefix = "Pressure"
+    pressure_npz_prefix = "pressure"
+
 csv_path = os.path.join(
     OUT,
-    f"Pressure_{pressure_state}.csv"
+    f"{pressure_prefix}_{pressure_state}.csv"
 )
 
 pressure_npz_path = os.path.join(
     OUT,
-    f"pressure_{pressure_state}.npz"
+    f"{pressure_npz_prefix}_{pressure_state}.npz"
 )
 
+# Gap files remain independent of Landau
 gap_path = os.path.join(
     GAP_OUT,
     f"GapEquations_{gap_state}.csv"
@@ -186,6 +198,7 @@ if not os.path.exists(gap_path):
 print(f"Device: {DEVICE}")
 print(f"Pressure type: {PRESSURE}")
 print(f"Polyakov: {POLYAKOV}")
+print(f"Landau: {LANDAU}")
 print(f"Gd: {gd}")
 
 print(f"\nPressure points loaded: {len(pressure_done)}")
@@ -438,7 +451,7 @@ def plot_pressure(Z, filename, label):
     ax.set_zlabel(label)
 
     ax.set_title(
-        f"{label}, Gd={gd:g}"
+        f"{label}, Gv/Gs={gv:g}, Gd/Gs={gd:g}"
     )
 
     ax.view_init(
