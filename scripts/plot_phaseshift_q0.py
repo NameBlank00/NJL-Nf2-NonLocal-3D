@@ -19,23 +19,67 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 sys.path.insert(0, HERE)
 
-import SU2Diquark as M  # noqa: E402
 import nonlocal_phaseshift as nl  # noqa: E402
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--state", default="5", choices=sorted(nl.variable_map))
-    ap.add_argument("--T", type=float, default=180.0)
-    ap.add_argument("--mu", type=float, default=0.0)
-    ap.add_argument("--q", type=float, default=0.0)
-    ap.add_argument("--aS", type=float, default=5.0)
-    ap.add_argument("--aV", type=float, default=5.0)
-    ap.add_argument("--aD", type=float, default=5.0)
-    ap.add_argument("--gv", type=float, default=0.0001)
-    ap.add_argument("--gd", type=float, default=1.0)
-    ap.add_argument("--zmax", type=float, default=6500.0)
+    ap = argparse.ArgumentParser(
+        description=(
+            "Non-local PNJL diquark phase shift phi(z) at a single total momentum q.\n\n"
+            "1. PNJL gap equations (nonlocal_phaseshift.Pot_Sol, T0 = 270 MeV and\n"
+            "   form-factor index 5 hardcoded) -> l, lbar, sigma, omega -> fugacities.\n"
+            "2. ImPi_D4 from the compiled SU2Diquark module on a symmetric z-grid\n"
+            "   (step 10 MeV to 1500, 25 MeV to 3000, 100 MeV to --zmax) for the\n"
+            "   three fugacity pairs 12, 13, 23.\n"
+            "3. Piecewise-linear Kramers-Kronig -> RePi_KK, and\n"
+            "   phi = -atan2(-ImPi, 1/(2 Gd) - RePi_KK).\n\n"
+            "Writes into the scripts directory (overwriting, name depends only on q):\n"
+            "  phaseshift_q<q>.csv  columns z, Im_<pair>, ReKK_<pair>, phi_<pair>\n"
+            "  phaseshift_q<q>.png  phi(z) and ImPi(z) for 0 <= z <= 3000 MeV (--save-plot)\n"
+            "Requires the SU2Diquark SWIG module (../lib, dev2 env; build with CMake).\n"
+            "Units: T, mu, q, z in MeV."
+        ),
+        epilog=(
+            "examples:\n"
+            "  python plot_phaseshift_q0.py\n"
+            "  python plot_phaseshift_q0.py --T 200 --mu 100 --q 300\n"
+            "  python plot_phaseshift_q0.py --state 5 --T 180 --gd 0.75 --zmax 8000\n"
+        ),
+        formatter_class=type("HelpFmt", (argparse.ArgumentDefaultsHelpFormatter,
+                                         argparse.RawDescriptionHelpFormatter), {}),
+    )
+    ap.add_argument("--state", default="5", choices=sorted(nl.variable_map),
+                    help="Parameter set (Lambda, Gs, m0) from "
+                         "nonlocal_phaseshift.variable_map.")
+    ap.add_argument("--T", type=float, default=180.0,
+                    help="Temperature in MeV.")
+    ap.add_argument("--mu", type=float, default=0.0,
+                    help="Quark chemical potential in MeV.")
+    ap.add_argument("--q", type=float, default=0.0,
+                    help="Total diquark 3-momentum q in MeV (also sets the "
+                         "output file names).")
+    ap.add_argument("--aS", type=float, default=5.0,
+                    help="Scalar form-factor index passed to ImPi_D4 only "
+                         "(the gap solve always uses index 5).")
+    ap.add_argument("--aV", type=float, default=5.0,
+                    help="Vector form-factor index passed to ImPi_D4 only.")
+    ap.add_argument("--aD", type=float, default=5.0,
+                    help="Diquark form-factor index passed to ImPi_D4 only.")
+    ap.add_argument("--gv", type=float, default=0.0001,
+                    help="Vector coupling ratio Gv/Gs (enters the gap equations).")
+    ap.add_argument("--gd", type=float, default=1.0,
+                    help="Diquark coupling ratio Gd/Gs (enters only "
+                         "phi via 1/(2 Gd)).")
+    ap.add_argument("--zmax", type=float, default=6500.0,
+                    help="Half-width of the symmetric z-grid in MeV; the KK "
+                         "transform needs ImPi over its full support.")
+    ap.add_argument("--save-plot", action="store_true",
+                    help="also write phaseshift_q<q>.png (off by default; "
+                         "the CSV is always written)")
     args = ap.parse_args()
+
+    import SU2Diquark as M  # compiled SWIG module (../lib); imported after
+                            # argument parsing so --help works without it
 
     nl.Lamba_CutOff, nl.Gs, nl.m0 = nl.variable_map[args.state]
     nl.Gv = args.gv * nl.Gs
@@ -95,6 +139,9 @@ def main():
     hdr = "z," + ",".join(f"Im_{t},ReKK_{t},phi_{t}" for t in pairs)
     csv = os.path.join(HERE, f"phaseshift_q{args.q:g}.csv")
     np.savetxt(csv, out, delimiter=",", header=hdr, comments="")
+    print(f"# wrote {csv}")
+    if not args.save_plot:
+        return
 
     import matplotlib
     matplotlib.use("Agg")
@@ -118,7 +165,6 @@ def main():
     fig.tight_layout()
     png = os.path.join(HERE, f"phaseshift_q{args.q:g}.png")
     fig.savefig(png, dpi=150)
-    print(f"# wrote {csv}")
     print(f"# wrote {png}")
 
 

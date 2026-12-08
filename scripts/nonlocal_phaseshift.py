@@ -1,14 +1,20 @@
 #!/usr/bin/env python
-"""Non-local NJL diquark phase shift, reproducing SU2-NJL/ipy/Non-Local.ipynb.
+"""Non-local 2-colour NJL/PNJL mean-field gap equations (library + CLI).
 
-Pipeline (ported from that notebook, cells 2-7 + 25):
-  1. PNJL gap equations with non-local form factors -> x = (l, lbar, sigma, omega)
-  2. Polyakov-loop cubic roots -> complex fugacities (y1, y2, y3)
-  3. SU2Diquark.integrate_and_export_Diquark_Test (ported C++):
-     ImPi(z,q) -> Kramers-Kronig ReKK -> phase shift phi(z,q), CSV export.
+Library use (imported by ColdRun.py, chi_fit_study.py, plot_phaseshift_q0.py,
+mean_field_debug.py, ...): parameter sets ``variable_map`` (state -> Lambda,
+Gs, m0), non-local form factors, the PNJL gap solver ``Pot_Sol`` /
+thermodynamic potential ``Potential_PNJL``, the NJL solver ``Pot_Sol_NJL`` /
+``Potential_NJL``, and the Polyakov-loop cubic roots ``roots(l, lbar)``.
+NOTE: the solver functions read the module globals Lamba_CutOff, Gs, m0, Gv
+(set by main(), or by the importing script) -- set them before calling.
 
-Usage (conda env dev2):
-    python scripts/nonlocal_phaseshift.py --T 180 --mu 0 --qmax 1000
+Historically this file also drove the SU2Diquark (SWIG) phase-shift export
+(ported from SU2-NJL/ipy/Non-Local.ipynb); that part is no longer called here.
+
+CLI (main): scans the mean fields (l, lbar, sigma, omega) along T at mu=0, or
+along mu at fixed T, and shows a matplotlib figure (nothing is written to
+disk).  Run ``python nonlocal_phaseshift.py --help`` for the options.
 """
 
 import argparse
@@ -103,7 +109,7 @@ def Mu(p, mu, w):
 # Each constraint function builds the integrand as a numpy vectorized call,
 # then evaluates it on fixed GL panels — ~50x faster than scipy.quad.
 # ----------------------------------------------------------------------------
-_GL_N = 96
+_GL_N = 1000
 _gl_x, _gl_w = np.polynomial.legendre.leggauss(_GL_N)
 
 # Fixed panel edges covering the momentum range [0, ND_Integral_Bound]
@@ -686,6 +692,108 @@ def _get_thermal_mesh():
 
 
 
+# def m_constraint_NJL(x, T, mu):
+#     o, w = float(x[0]), float(x[1])
+#     vac_mesh = _get_vac_mesh()
+#     th_mesh = _get_thermal_mesh()
+
+#     def vac(p):
+#         Gp = _G_vec(p)
+#         Mp = m0 + o * Gp
+#         return p**2 * (Mp / np.sqrt(p**2 + Mp**2)) * Gp
+
+#     def thermal(p):
+#         Gp = _G_vec(p)
+#         Vp = _V_vec(p)
+#         Mp = m0 + o * Gp
+#         Ep_ = np.sqrt(p**2 + Mp**2)
+#         mu_p = mu - w * Vp
+        
+#         xp = (Ep_ - mu_p) / T
+#         xm = (Ep_ + mu_p) / T
+
+#         # Numerically clipped distributions to prevent float/exp overflow warnings
+#         fp = 1.0 / (np.exp(np.clip(xp, -700, 700)) + 1.0)
+#         fm = 1.0 / (np.exp(np.clip(xm, -700, 700)) + 1.0)
+
+#         return p**2 * (Mp / Ep_) * Gp * (fp + fm)
+
+#     # Both parts utilize the identical global dynamic integration domain
+#     C = _gl_panels(vac, vac_mesh) - _gl_panels(thermal, th_mesh)
+
+#     return o - 4 * Nf * Nc * Gs / ((2 * pi)**3) * 4 * pi * C
+
+
+# def mu_star_constraint_NJL(x, T, mu):
+#     o, w = float(x[0]), float(x[1])
+#     mesh = _get_thermal_mesh()
+
+#     def integrand(p):
+#         Vp = _V_vec(p)
+#         Gp = _G_vec(p)
+#         Mp = m0 + o * Gp
+#         Ep_ = np.sqrt(p**2 + Mp**2)
+#         mu_p = mu - w * Vp
+
+#         xp = (Ep_ - mu_p) / T
+#         xm = (Ep_ + mu_p) / T
+
+#         fp = 1.0 / (np.exp(np.clip(xp, -700, 700)) + 1.0)
+#         fm = 1.0 / (np.exp(np.clip(xm, -700, 700)) + 1.0)
+
+#         return p**2 * Vp * (fp - fm)
+
+#     C = _gl_panels(integrand, mesh)
+
+#     return w - 4 * Nf * Nc * Gv / ((2 * pi)**3) * 4 * pi * C
+
+
+# def Potential_NJL(x, T, mu):
+#     o, w = float(x[0]), float(x[1])
+#     vac_mesh = _get_vac_mesh()
+#     th_mesh = _get_thermal_mesh()
+
+#     C = o**2 / (4 * Gs) - w**2 / (4 * Gv)
+
+#     def vac_q(p):
+#         Gp = _G_vec(p)
+#         Mp = m0 + o * Gp
+#         return p**2 * o * Gp * (2 * m0 + o * Gp) / (
+#             np.sqrt(p**2 + Mp**2) + np.sqrt(p**2 + m0**2)
+#         )
+
+#     def thermal(p):
+#         Gp = _G_vec(p)
+#         Vp = _V_vec(p)
+#         Mp = m0 + o * Gp
+#         Ep_ = np.sqrt(p**2 + Mp**2)
+#         mu_p = mu - w * Vp
+
+#         # Use logaddexp to completely protect against high-mu exponential overflows
+#         term_p = np.logaddexp(0.0, -(Ep_ - mu_p) / T)
+#         term_m = np.logaddexp(0.0, -(Ep_ + mu_p) / T)
+
+#         return p**2 * (term_p + term_m)
+
+#     Q = _gl_panels(vac_q, vac_mesh) + T * _gl_panels(thermal, th_mesh)
+
+#     return C - 2 * Nf * Nc * (4 * pi / (2 * pi)**3) * Q
+
+
+def fermi_distributions(Ep, mu_p, T):
+    if T < 1.0:
+        fp = np.where(Ep < mu_p, 1.0, 0.0)
+        fm = np.where(Ep < -mu_p, 1.0, 0.0)
+    else:
+        xp = (Ep - mu_p) / T
+        xm = (Ep + mu_p) / T
+
+        fp = 1.0 / (np.exp(np.clip(xp, -700, 700)) + 1.0)
+        fm = 1.0 / (np.exp(np.clip(xm, -700, 700)) + 1.0)
+
+    return fp, fm
+
+
 def m_constraint_NJL(x, T, mu):
     o, w = float(x[0]), float(x[1])
     vac_mesh = _get_vac_mesh()
@@ -702,17 +810,11 @@ def m_constraint_NJL(x, T, mu):
         Mp = m0 + o * Gp
         Ep_ = np.sqrt(p**2 + Mp**2)
         mu_p = mu - w * Vp
-        
-        xp = (Ep_ - mu_p) / T
-        xm = (Ep_ + mu_p) / T
 
-        # Numerically clipped distributions to prevent float/exp overflow warnings
-        fp = 1.0 / (np.exp(np.clip(xp, -700, 700)) + 1.0)
-        fm = 1.0 / (np.exp(np.clip(xm, -700, 700)) + 1.0)
+        fp, fm = fermi_distributions(Ep_, mu_p, T)
 
         return p**2 * (Mp / Ep_) * Gp * (fp + fm)
 
-    # Both parts utilize the identical global dynamic integration domain
     C = _gl_panels(vac, vac_mesh) - _gl_panels(thermal, th_mesh)
 
     return o - 4 * Nf * Nc * Gs / ((2 * pi)**3) * 4 * pi * C
@@ -729,11 +831,7 @@ def mu_star_constraint_NJL(x, T, mu):
         Ep_ = np.sqrt(p**2 + Mp**2)
         mu_p = mu - w * Vp
 
-        xp = (Ep_ - mu_p) / T
-        xm = (Ep_ + mu_p) / T
-
-        fp = 1.0 / (np.exp(np.clip(xp, -700, 700)) + 1.0)
-        fm = 1.0 / (np.exp(np.clip(xm, -700, 700)) + 1.0)
+        fp, fm = fermi_distributions(Ep_, mu_p, T)
 
         return p**2 * Vp * (fp - fm)
 
@@ -752,6 +850,7 @@ def Potential_NJL(x, T, mu):
     def vac_q(p):
         Gp = _G_vec(p)
         Mp = m0 + o * Gp
+
         return p**2 * o * Gp * (2 * m0 + o * Gp) / (
             np.sqrt(p**2 + Mp**2) + np.sqrt(p**2 + m0**2)
         )
@@ -763,16 +862,24 @@ def Potential_NJL(x, T, mu):
         Ep_ = np.sqrt(p**2 + Mp**2)
         mu_p = mu - w * Vp
 
-        # Use logaddexp to completely protect against high-mu exponential overflows
+        if T < 1.0:
+            term_p = np.maximum(mu_p - Ep_, 0.0)
+            term_m = np.maximum(-mu_p - Ep_, 0.0)
+            return p**2 * (term_p + term_m)
+
         term_p = np.logaddexp(0.0, -(Ep_ - mu_p) / T)
         term_m = np.logaddexp(0.0, -(Ep_ + mu_p) / T)
 
         return p**2 * (term_p + term_m)
 
-    Q = _gl_panels(vac_q, vac_mesh) + T * _gl_panels(thermal, th_mesh)
+    Q = _gl_panels(vac_q, vac_mesh) + _gl_panels(thermal, th_mesh)
+
+    if T >= 1.0:
+        Q = _gl_panels(vac_q, vac_mesh) + T * _gl_panels(thermal, th_mesh)
+    else:
+        Q = _gl_panels(vac_q, vac_mesh) + _gl_panels(thermal, th_mesh)
 
     return C - 2 * Nf * Nc * (4 * pi / (2 * pi)**3) * Q
-
 
 
 def Pot_Sol_NJL(T, mu, a1=5,a2=5,a3=5, warm_start=None):
@@ -866,507 +973,345 @@ def Pot_Sol_NJL(T, mu, a1=5,a2=5,a3=5, warm_start=None):
 
 
 
+
+
+
+
+
+
+
+
+
+def solve_point(T, mu, aS=5,aV=5,aD=5 , gv=1e-4, gd=1.0,
+                T0=270.0, warm_start=None, polyakov=True):
+    """Gap solution + fugacities at (T, mu). Returns dict of calculator args."""
+
+    # aS determines the parameter-state
+    state = str(int(round(float(aS))))
+
+    if state not in variable_map:
+        raise ValueError(
+            f"Invalid aS={aS}. Available states: "
+            f"{sorted(variable_map.keys())}"
+        )
+
+    Lamba_CutOff, Gs, m0 = variable_map[state]
+    Gv = gv * Gs
+    Gd = gd * Gs
+
+
+    if polyakov:
+        # PNJL
+        x = np.asarray(
+            Pot_Sol(T, mu, T0, a1=aS, a2=aV, a3=aD, warm_start=warm_start),
+            dtype=float
+        )
+
+    else:
+        # NJL: append fixed Polyakov values
+        # Pot_Sol_NJL returns [sigma, omega]
+        x = np.asarray(
+            Pot_Sol_NJL(T, mu,a1=aS, a2=aV, a3=aD, warm_start=warm_start),
+            dtype=float
+        )
+
+    if len(x) == 2:
+        sigma, omega = x
+        x = np.array([1.0, 1.0, sigma, omega])
+
+
+    l, lbar, sigma, omega = x
+
+    y = [complex(v) for v in roots(l, lbar)]
+
+    return dict(
+        sigma=sigma,
+        omega=omega,
+        l=l,
+        lbar=lbar,
+        fugacities=y,
+        Lambda=Lamba_CutOff,
+        Gs=Gs,
+        m0=m0,
+        T=T,
+        mu=mu,
+        Gd=Gd,
+        a_S=aS,
+        a_V=aV,
+        a_D=aD,
+    ), x
+
+
+def solve_point_continuation(T, mu, aS=5,aV=5,aD=5, gv=1e-4, gd=1.0, T0=270.0,
+                             warm_start=None, warm_mu=0.0, polyakov=True):
+    """Solve at ``mu`` using short, validated chemical-potential steps.
+
+    If ``warm_start`` is None, first obtain a converged solution at mu=0 via
+    cold start to establish the initial warm state.
+    """
+    if warm_start is None:
+        # Anchor at mu=0 with cold start, then walk to mu
+        anchor_pt, anchor_state = solve_point(T, 0.0, aS,aV,aD, gv=gv,
+                                              gd=gd, T0=T0, warm_start=None, polyakov=polyakov)
+        if mu == 0.0:
+            return anchor_pt, anchor_state
+        state_out = anchor_state
+        start_mu = 0.0
+    else:
+        state_out = warm_start
+        start_mu = float(warm_mu)
+
+    if mu == start_mu:
+        point, state_out = solve_point(T, mu,  aS,aV,aD, gv=gv, gd=gd, T0=T0,
+                                       warm_start=state_out, polyakov=polyakov)
+        return point, state_out
+
+    distance = abs(mu - start_mu)
+    n_steps = max(1, int(np.ceil(distance / (MAX_MU_STEP_OVER_T * T))))
+    point = None
+    for step_mu in np.linspace(start_mu, mu, n_steps + 1)[1:]:
+        point, state_out = solve_point(
+            T, step_mu, aS,aV,aD, gv=gv, gd=gd, T0=T0,
+            warm_start=state_out, polyakov=polyakov,
+        )
+    return point, state_out
+
+
+
+
 import matplotlib.pyplot as plt
 
 
-# # ----------------------------------------------------------------------------
-# # Driver
-# # ----------------------------------------------------------------------------
-# def main():
-
-#     global Lamba_CutOff, Gs, m0, Gv, Gd
-#     global aS, aV, aD
-
-#     Lamba_CutOff, Gs, m0 = variable_map["5"]
-
-#     aS = aV = 5
-
-#     Gv = 1.0 * Gs
-#     Gd = 1.0 * Gs
-
-#     mu = 0.0
-
-#     Ts = np.linspace(10, 400, 80)
-
-#     pressure = []
-#     sigma = []
-#     omega = []
-
-#     warm = None
-
-#     for T in Ts:
-
-#         print("T =", T)
-
-#         # NJL gap solution
-#         x = Pot_Sol_NJL(
-#             T,
-#             mu,
-#             warm_start=warm
-#         )
-
-#         warm = x
-
-#         # x returned as [1, 1, sigma, omega]
-#         sigma_i = x[2]
-#         omega_i = x[3]
-
-#         sigma.append(sigma_i)
-#         omega.append(omega_i)
-
-#         # Pressure = - thermodynamic potential
-#         P = -Potential_NJL(
-#             x[2:],
-#             T,
-#             mu
-#         )
-
-#         pressure.append(P)
-
-#     # Convert to numpy arrays
-#     Ts = np.asarray(Ts)
-#     pressure = np.asarray(pressure)
-#     sigma = np.asarray(sigma)
-#     omega = np.asarray(omega)
-
-#     # Save numerical data only
-#     data = np.column_stack([
-#         Ts,
-#         pressure,
-#         pressure / Ts**4 - pressure[0] / Ts**4,
-#         sigma,
-#         omega
-#     ])
-
-#     np.savetxt(
-#         "NJL_data.csv",
-#         data,
-#         delimiter=",",
-#         header="T,Pressure,Pressure_over_T4_subtracted,Sigma,Omega",
-#         comments=""
-#     )
-
-#     print("Data saved to NJL_data.csv")
-
-#     # -------------------------
-#     # Plot pressure
-#     # -------------------------
-#     plt.figure()
-
-#     plt.plot(
-#         Ts,
-#         pressure / Ts**4 - pressure[0] / Ts**4,
-#         label="P_NJL"
-#     )
-
-#     plt.xlabel("T [MeV]")
-#     plt.ylabel("Pressure")
-#     plt.legend()
-#     plt.grid()
-
-#     # -------------------------
-#     # Plot mean fields
-#     # -------------------------
-#     plt.figure()
-
-#     plt.plot(Ts, sigma, label="sigma")
-#     plt.plot(Ts, omega, label="omega")
-
-#     plt.xlabel("T [MeV]")
-#     plt.ylabel("Mean field")
-#     plt.legend()
-#     plt.grid()
-
-#     # Show plots in windows, but do NOT save them
-#     plt.show()
-
-
-# if __name__ == "__main__":
-#     main()
 def main():
     global Lamba_CutOff, Gs, m0, Gv, Gd
     global aS, aV, aD
 
-    import argparse
-    import numpy as np
-    import torch
-    import matplotlib.pyplot as plt
+    parser = argparse.ArgumentParser(
+        description=(
+            "Scan the non-local NJL/PNJL mean-field gap equations and plot the solution.\n\n"
+            "  --scan T : T = linspace(Tmin, Tmax, nT) at mu = 0, with --model NJL or PNJL\n"
+            "             (PNJL panels: l, lbar, sigma, omega; NJL panels: sigma, omega).\n"
+            "  --scan mu: mu = linspace(mumin, mumax, nmu) at fixed --T, ALWAYS with the\n"
+            "             NJL solver (--model is ignored).\n\n"
+            "Each point is warm-started from the previous one; points where the solver\n"
+            "fails are stored as NaN (and the warm start is reset).\n"
+            "Output: an interactive matplotlib window only -- no files are written.\n"
+            "Units: T, mu, T0, sigma, omega in MeV."
+        ),
+        epilog=(
+            "examples:\n"
+            "  python nonlocal_phaseshift.py --scan T --model PNJL --state 5 --Tmin 10 --Tmax 400 --nT 80\n"
+            "  python nonlocal_phaseshift.py --scan T --model NJL --state 6 --gv 0.5\n"
+            "  python nonlocal_phaseshift.py --scan mu --T 20 --mumin 0 --mumax 600 --nmu 61\n"
+        ),
+        formatter_class=type("HelpFmt", (argparse.ArgumentDefaultsHelpFormatter,
+                                         argparse.RawDescriptionHelpFormatter), {}),
+    )
 
-    # ---------------------------------------------------------
-    # Arguments
-    # ---------------------------------------------------------
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=["NJL", "PNJL"], default="PNJL")
-    parser.add_argument("--state", choices=list(variable_map.keys()), default="5")
-    parser.add_argument("--T0", type=float, default=270.0)
-    parser.add_argument("--Tmin", type=float, default=10.0)
-    parser.add_argument("--Tmax", type=float, default=500.0)
-    parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
-    parser.add_argument("--weight_sigma", type=float, default=0.15)
+    g = parser.add_argument_group("model / parameters")
+    g.add_argument("--model", choices=["NJL", "PNJL"], default="PNJL",
+                   help="Gap equations to solve (PNJL: T0 Polyakov potential, "
+                        "unknowns l, lbar, sigma, omega; NJL: l=lbar=1). "
+                        "Only used for --scan T; --scan mu always uses NJL.")
+    g.add_argument("--state", choices=list(variable_map.keys()), default="5",
+                   help="Parameter set (Lambda, Gs, m0) from variable_map in "
+                        "this file; also the default for --aS/--aV/--aD.")
+    g.add_argument("--T0", type=float, default=270,
+                   help="Polyakov-loop potential parameter T0 in MeV (PNJL only).")
+    g.add_argument("--gv", type=float, default=1.0,
+                   help="Vector coupling ratio Gv/Gs.")
+    g.add_argument("--gd", type=float, default=1.0,
+                   help="Diquark coupling ratio Gd/Gs. Does not enter the "
+                        "gap equations solved here; only shown in the title.")
+    g.add_argument("--aS", type=int, default=None, metavar="IDX",
+                   help="Scalar form-factor index G(p); None = same as --state. "
+                        "0=contact (vacuum integral cut at Lambda), "
+                        "2,3,4,5=Lorentzian 1/(1+(p/Lambda)^n) with n=20,10,6,4, "
+                        "6=Gaussian exp(-p^2/Lambda^2). Lambda/Gs/m0 still come "
+                        "from --state, but solve_point validates --aS against "
+                        "the variable_map keys, so any value outside "
+                        f"{{{','.join(sorted(variable_map))}}} makes every point "
+                        "fail (NaN).")
+    g.add_argument("--aV", type=int, default=None, metavar="IDX",
+                   help="Vector form-factor index V(p); None = same as --state. "
+                        "Same index convention as --aS.")
+    g.add_argument("--aD", type=int, default=None, metavar="IDX",
+                   help="Diquark form-factor index; None = same as --state. "
+                        "Passed through but not used by the mean-field gap "
+                        "equations.")
+    g.add_argument("--scan", choices=["T", "mu"], default="T",
+                   help="Scan direction: 'T' (mu=0, --model honoured) or "
+                        "'mu' (fixed --T, NJL forced).")
+
+    g = parser.add_argument_group("--scan T  (T scan at mu = 0)")
+    g.add_argument("--Tmin", type=float, default=10,
+                   help="First temperature in MeV (must be > 0).")
+    g.add_argument("--Tmax", type=float, default=500,
+                   help="Last temperature in MeV (must be > --Tmin).")
+    g.add_argument("--nT", type=int, default=100,
+                   help="Number of temperatures, linspace(Tmin, Tmax, nT); >= 2.")
+
+    g = parser.add_argument_group("--scan mu  (mu scan at fixed T, NJL)")
+    g.add_argument("--mumin", type=float, default=0,
+                   help="First quark chemical potential in MeV (>= 0).")
+    g.add_argument("--mumax", type=float, default=500,
+                   help="Last quark chemical potential in MeV (> --mumin).")
+    g.add_argument("--nmu", type=int, default=100,
+                   help="Number of mu points, linspace(mumin, mumax, nmu); >= 2.")
+    g.add_argument("--T", type=float, default=0,
+                   help="Fixed temperature in MeV for --scan mu (T < 1 MeV "
+                        "uses step-function occupations). Ignored for --scan T.")
+    g.add_argument("--mu", type=float, default=0,
+                   help="Unused (kept for compatibility); --scan T is always "
+                        "at mu=0.")
+
     args = parser.parse_args()
 
-    if args.weight_sigma <= 0:
-        raise ValueError("weight_sigma must be positive.")
-
-    if args.device == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError("CUDA unavailable.")
-
-    device = torch.device(
-        "cuda" if args.device == "cuda" or
-        (args.device == "auto" and torch.cuda.is_available())
-        else "cpu"
-    )
-    dtype = torch.float64
-
-    # Fixed eighth-order expansion in mu
-    degree = 4
+    if args.scan == "T":
+        if args.nT < 2 or args.Tmin <= 0 or args.Tmax <= args.Tmin:
+            raise ValueError("Require nT >= 2 and 0 < Tmin < Tmax.")
+    else:
+        if args.nmu < 2 or args.mumin < 0 or args.mumax <= args.mumin:
+            raise ValueError("Require nmu >= 2 and 0 <= mumin < mumax.")
+        # if args.T <= 0:
+        #     raise ValueError("T must be positive for a chemical-potential scan.")
 
     # ---------------------------------------------------------
     # Model parameters
     # ---------------------------------------------------------
-    model = args.model.upper()
     Lamba_CutOff, Gs, m0 = variable_map[args.state]
 
-    aS = aV = aD = int(args.state)
-    Gv = 1 * Gs
-    Gd = Gs
+    aS = args.aS if args.aS is not None else int(args.state)
+    aV = args.aV if args.aV is not None else int(args.state)
+    aD = args.aD if args.aD is not None else int(args.state)
 
-    print("=" * 55)
-    print(f"Model        : {model}")
-    print(f"State        : {args.state}")
-    print(f"Device       : {device}")
-    print(f"Lambda       : {Lamba_CutOff:.3f} MeV")
-    print(f"Gs           : {Gs:.8e} MeV^-2")
-    print(f"m0           : {m0:.3f} MeV")
-    print(f"Weight sigma : {args.weight_sigma}")
-    print("Fit          : Fixed 8th order")
-    print("=" * 55)
+    Gv = args.gv * Gs
+    Gd = args.gd * Gs
+
+    # (0, mu) always uses NJL
+    model = args.model if args.scan == "T" else "NJL"
+    polyakov = model == "PNJL"
 
     # ---------------------------------------------------------
-    # Solver and pressure
+    # Scan coordinates
     # ---------------------------------------------------------
-    if model == "PNJL":
-
-        def solve_gap(T, mu, warm_start=None):
-            return Pot_Sol(
-                T, mu, T0=args.T0,
-                a1=aS, a2=aV, a3=aD,
-                warm_start=warm_start
-            )
-
-        def calculate_pressure(x, T, mu):
-            return -Potential_PNJL(x, T, mu, T0=args.T0)
-
+    if args.scan == "T":
+        grid = np.linspace(args.Tmin, args.Tmax, args.nT)
+        fixed_value = 0.0
+        xlabel = r"$T$ [MeV]"
+        title_coordinate = r"$\mu=0$ MeV"
     else:
+        grid = np.linspace(args.mumin, args.mumax, args.nmu)
+        fixed_value = args.T
+        xlabel = r"$\mu$ [MeV]"
+        title_coordinate = rf"$T={args.T}$ MeV"
 
-        def solve_gap(T, mu, warm_start=None):
-            return Pot_Sol_NJL(
-                T, mu,
-                a1=aS, a2=aV, a3=aD,
-                warm_start=warm_start
-            )
-
-        def calculate_pressure(x, T, mu):
-            return -Potential_NJL(x[2:], T, mu)
-
-    # ---------------------------------------------------------
-    # Temperature grid: three regions
-    # Adjust the number of points independently
-    # ---------------------------------------------------------
-    T1 = np.linspace(args.Tmin, 180, 20)
-    T2 = np.linspace(180, 250, 100)
-    T3 = np.linspace(250, args.Tmax, 40)
-
-    Ts = np.unique(np.concatenate([T1, T2, T3]))
-
-    print(f"\nTotal temperature points: {len(Ts)}")
+    print("=" * 55)
+    print(f"Scan        : ({'T, 0' if args.scan == 'T' else 'T, mu'})")
+    print(f"Model       : {model}")
+    print(f"State       : {args.state}")
+    print(f"Lambda      : {Lamba_CutOff:.3f} MeV")
+    print(f"Gs          : {Gs:.8e} MeV^-2")
+    print(f"m0          : {m0:.3f} MeV")
+    print(f"Gv/Gs       : {args.gv}")
+    print(f"Gd/Gs       : {args.gd}")
+    print(f"Points      : {len(grid)}")
+    print("=" * 55)
 
     # ---------------------------------------------------------
-    # Chemical-potential grid
-    # ---------------------------------------------------------
-    mu_over_T = np.array([
-        0.00, 0.03, 0.06, 0.10, 0.14,
-        0.18, 0.22, 0.26, 0.30, 0.50
-    ])
-
-    # ---------------------------------------------------------
-    # Gaussian weighted polynomial fitting
-    # ---------------------------------------------------------
-    def weighted_polyfit(x, y):
-
-        # x = (mu/T)^2
-        u = torch.sqrt(torch.clamp(x, min=0.0))
-
-        # Gaussian weights
-        weights = torch.exp(
-            -0.5 * (u / args.weight_sigma)**2
-        )
-
-        # Fixed polynomial degree 4 in x
-        powers = torch.arange(
-            degree + 1, dtype=dtype, device=device
-        )
-
-        A = x[:, None] ** powers[None, :]
-
-        # Weighted least squares
-        sqrt_w = torch.sqrt(weights)
-
-        Aw = A * sqrt_w[:, None]
-        yw = y * sqrt_w
-
-        return torch.linalg.lstsq(
-            Aw, yw[:, None]
-        ).solution[:, 0]
-
-    # ---------------------------------------------------------
-    # Reference pressure
-    # ---------------------------------------------------------
-    print("\nCalculating reference pressure...")
-
-    x_ref = solve_gap(1.0, 0.0)
-    P_ref = calculate_pressure(x_ref, 1.0, 0.0)
-
-    print(f"Reference pressure = {P_ref:.8e}")
-
-    # ---------------------------------------------------------
-    # Storage
+    # Temperature / chemical-potential scan
     # ---------------------------------------------------------
     results = {
-        "P_T4": [],
-        "chi2": [],
-        "chi4": []
+        "l": [],
+        "lbar": [],
+        "sigma": [],
+        "omega": []
     }
 
-    warm_mu0 = None
+    warm = None
 
-    # ---------------------------------------------------------
-    # Temperature scan
-    # ---------------------------------------------------------
-    for iT, T in enumerate(Ts):
+    for i, value in enumerate(grid):
 
-        print(f"\n[{iT+1}/{len(Ts)}] T={T:.2f} MeV")
-
-        Ps = []
-        warm = warm_mu0
-
-        # Solve gap equations
-        for mu in T * mu_over_T:
-
-            try:
-                x = solve_gap(T, mu, warm_start=warm)
-                warm = np.asarray(x).copy()
-
-                if np.isclose(mu, 0.0):
-                    warm_mu0 = np.asarray(x).copy()
-
-                pressure = calculate_pressure(x, T, mu)
-                Ps.append(float(pressure))
-
-                print(
-                    f"  mu/T={mu/T:.2f}, "
-                    f"mu={mu:.3f}, "
-                    f"P={pressure:.8e}"
-                )
-
-            except RuntimeError as e:
-                print(f"WARNING: T={T:.2f}, mu={mu:.3f}: {e}")
-                Ps.append(np.nan)
-
-        Ps = np.asarray(Ps)
-
-        # Check mu=0 pressure
-        if not np.isfinite(Ps[0]):
-            for q in results:
-                results[q].append(np.nan)
-            continue
-
-        P_norm = (Ps[0] - P_ref) / T**4
-
-        # Dimensionless fitting variables
-        x_all = torch.as_tensor(
-            mu_over_T**2, dtype=dtype, device=device
-        )
-
-        y_all = torch.as_tensor(
-            Ps / T**4, dtype=dtype, device=device
-        )
-
-        valid = torch.isfinite(y_all)
-
-        x_fit = x_all[valid]
-        y_fit = y_all[valid]
-
-        # -----------------------------------------------------
-        # Single weighted eighth-order fit
-        # -----------------------------------------------------
-        if x_fit.numel() < degree + 1:
-
-            chi2 = chi4 = np.nan
-
+        if args.scan == "T":
+            T, mu = value, 0.0
         else:
-
-            coeffs = weighted_polyfit(x_fit, y_fit)
-
-            chi2 = 2.0 * coeffs[1].item()
-            chi4 = 24.0 * coeffs[2].item()
-
-        results["P_T4"].append(P_norm)
-        results["chi2"].append(chi2)
-        results["chi4"].append(chi4)
+            T, mu = args.T, value
 
         print(
-            f"  Weighted fit: "
-            f"chi2={chi2:.8e}, "
-            f"chi4={chi4:.8e}"
+            f"\n[{i+1}/{len(grid)}] "
+            f"T={T:.2f}, mu={mu:.2f} MeV"
         )
 
+        try:
+            point, warm = solve_point(
+                T=T,
+                mu=mu,
+                aS=aS,
+                aV=aV,
+                aD=aD,
+                gv=args.gv,
+                gd=args.gd,
+                T0=args.T0,
+                warm_start=warm,
+                polyakov=polyakov
+            )
+
+            for key in results:
+                results[key].append(point[key])
+
+            print(
+                f"  l={point['l']:.6f}, "
+                f"lbar={point['lbar']:.6f}, "
+                f"sigma={point['sigma']:.6f}, "
+                f"omega={point['omega']:.6f}"
+            )
+
+        except (RuntimeError, ValueError) as e:
+
+            print(f"WARNING: {e}")
+
+            for key in results:
+                results[key].append(np.nan)
+
+            warm = None
+
     # ---------------------------------------------------------
-    # Save CSV
+    # Plot
     # ---------------------------------------------------------
-    data = np.column_stack([
-        Ts,
-        results["P_T4"],
-        results["chi2"],
-        results["chi4"]
-    ])
+    if polyakov:
+        fig, axes = plt.subplots(2, 2, figsize=(11, 8), sharex=True)
+        axes = axes.flatten()
 
-    filename = f"{model}-Quark-Nl{args.state}-Gv0.0.csv"
+        fields = [
+            ("l", r"$l$", "royalblue"),
+            ("lbar", r"$\bar{l}$", "darkorange"),
+            ("sigma", r"$\sigma$ [MeV]", "forestgreen"),
+            ("omega", r"$\omega$ [MeV]", "firebrick")
+        ]
+    else:
+        fig, axes = plt.subplots(2, 1, figsize=(9, 7), sharex=True)
 
-    np.savetxt(
-        filename,
-        data,
-        delimiter=",",
-        fmt="%.10e",
-        header="T,P_T4,chi2,chi4",
-        comments=""
-    )
+        fields = [
+            ("sigma", r"$\sigma$ [MeV]", "forestgreen"),
+            ("omega", r"$\omega$ [MeV]", "firebrick")
+        ]
 
-    print(f"\nResults saved: {filename}")
+    for ax, (key, label, color) in zip(axes, fields):
+        ax.plot(grid, results[key], color=color, linewidth=2)
+        ax.set_ylabel(label)
+        ax.grid(alpha=0.3)
 
-    # ---------------------------------------------------------
-    # Plot susceptibilities
-    # ---------------------------------------------------------
-    fig, axes = plt.subplots(
-        2, 1,
-        figsize=(10, 8),
-        sharex=True
-    )
-
-    axes[0].plot(
-        Ts, results["chi2"],
-        color="steelblue",
-        label=r"$\chi_2$"
-    )
-
-    axes[1].plot(
-        Ts, results["chi4"],
-        color="darkorange",
-        label=r"$\chi_4$"
-    )
-
-    axes[0].set_ylabel(r"$\chi_2$")
-    axes[1].set_ylabel(r"$\chi_4$")
-    axes[1].set_xlabel("T [MeV]")
-
-    for ax in axes:
-        ax.grid(True, alpha=0.3)
-        ax.legend()
+    axes[-1].set_xlabel(xlabel)
 
     fig.suptitle(
-        f"{model} | State={args.state} | "
-        rf"8th-order weighted fit ($\sigma={args.weight_sigma}$)"
+        f"{model} Gap Equations | State={args.state} | "
+        f"{title_coordinate} | "
+        rf"$G_V/G_s={args.gv}$ | $G_D/G_s={args.gd}$"
     )
 
     plt.tight_layout()
-
-    plotfile = f"{model}_state{args.state}_weighted_fit.png"
-
-    plt.savefig(
-        plotfile,
-        dpi=300,
-        bbox_inches="tight"
-    )
-
-    print(f"Plot saved: {plotfile}")
-
     plt.show()
 
 
 if __name__ == "__main__":
     main()
-
-
-
-
-# def main():
-#     global Lamba_CutOff, Gs, m0, Gv, Gd
-#     global aS, aV, aD
-#     import SU2Diquark
-
-#     ap = argparse.ArgumentParser(description="Non-local NJL diquark phase shift (ported pipeline)")
-#     ap.add_argument("--state", default="5", choices=sorted(variable_map), help="parameter set")
-#     ap.add_argument("--T", type=float, default=180.0)
-#     ap.add_argument("--mu", type=float, default=0.0)
-#     ap.add_argument("--T0", type=float, default=270.0)
-#     ap.add_argument("--aS", type=float, default=5.0)
-#     ap.add_argument("--aV", type=float, default=5.0)
-#     ap.add_argument("--aD", type=float, default=5.0)
-#     ap.add_argument("--gv", type=float, default=0.0001, help="Gv in units of Gs (notebook cell 29)")
-#     ap.add_argument("--gd", type=float, default=1.0, help="Gd in units of Gs")
-#     ap.add_argument("--gamma", type=float, default=1e-3)
-#     ap.add_argument("--zmax", type=float, default=6500.0)
-#     ap.add_argument("--dz", type=float, default=200.0)
-#     ap.add_argument("--qmax", type=float, default=1000.0, help="notebook run used 6000")
-#     ap.add_argument("--pair", default="12", choices=["12", "13", "23", "sum"],
-#                     help="fugacity pair; 'sum' runs all three like the notebook")
-#     ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "nonlocal_results.csv"))
-#     args = ap.parse_args()
-
-#     Lamba_CutOff, Gs, m0 = variable_map[args.state]
-
-    
-#     aS = args.aS
-#     aV = args.aV
-#     aD = args.aD
-
-#     Gv = args.gv * Gs
-#     Gd = args.gd * Gs
-
-#     print(f"# state={args.state}: Lambda={Lamba_CutOff}  Gs={Gs:.6e}  m0={m0}")
-#     print(f"# T={args.T}  mu={args.mu}  T0={args.T0}  a=({args.aS},{args.aV},{args.aD})  "
-#           f"Gv={args.gv}*Gs  Gd={args.gd}*Gs  gamma={args.gamma}")
-
-#     t0 = time.perf_counter()
-#     print("# solving PNJL gap equations...")
-#     x = np.asarray(Pot_Sol(args.T, args.mu, args.T0), dtype=float)
-#     l, lbar, sigma, omega = x
-#     print(f"# gap solution: l={l:.6f}  lbar={lbar:.6f}  sigma={sigma:.6f}  omega={omega:.6f}  "
-#           f"({time.perf_counter()-t0:.1f}s)")
-
-#     y = roots(l, lbar)
-#     y = [complex(v) for v in y]
-#     print(f"# fugacities: y1={y[0]:.6f}  y2={y[1]:.6f}  y3={y[2]:.6f}")
-
-#     t1 = time.perf_counter()
-#     if args.pair == "sum":
-#         v = SU2Diquark.integrate_and_export_Diquark_Sum(
-#             args.aS, args.aV, args.aD, args.T, args.mu, sigma, omega,
-#             y[0], y[1], y[2],
-#             m0, Lamba_CutOff, Gd, args.gamma,
-#             args.out, -args.zmax, args.zmax, args.dz,
-#             False, True, True, 1, args.qmax)
-#     else:
-#         i, j = int(args.pair[0]) - 1, int(args.pair[1]) - 1
-#         v = SU2Diquark.integrate_and_export_Diquark_Test(
-#             args.aS, args.aV, args.aD, args.T, args.mu, sigma, omega,
-#             y[i], y[j],
-#             m0, Lamba_CutOff, Gd, args.gamma,
-#             args.out + f"_{args.pair}", -args.zmax, args.zmax, args.dz,
-#             False, True, True, 1, args.qmax)
-#     print(f"# V_{args.pair} = {v}   ({time.perf_counter()-t1:.1f}s)")
-#     print(f"# CSVs written with prefix: {args.out}" + ("" if args.pair == "sum" else f"_{args.pair}"))
-
-
-# if __name__ == "__main__":
-#     main()

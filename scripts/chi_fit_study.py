@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Taylor susceptibilities from quark and diquark pressures.
+"""Taylor susceptibilities from quark (mean-field) and sigma-meson pressures.
 
 Integrates full model-selection diagnostics (AICc, BIC, LOOCV),
 second-derivative sensitivity, per-temperature fit tables, and
@@ -21,8 +21,10 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import nonlocal_phaseshift as nl
 import torch_thermo_diquark as thermo
+# Pressures/residuals must use the module that did the gap solve: its
+# globals (Lambda, Gs, m0, Gv, form factor) are set by thermo.solve_point*.
+mf = thermo.mf
 
 
 # ============================================================
@@ -51,6 +53,8 @@ PLOT_MAX_ORDER = 8
 # Indices of representative temperatures for fit plots.
 # First, middle, and last temperature in TRANGE.
 PLOT_T_INDICES = [0, len(TRANGE) // 2, len(TRANGE) - 1]
+
+
 
 
 # ============================================================
@@ -263,13 +267,13 @@ def _best_order(results, fit_orders, iT):
 def print_best_order_summary(results_q, results_d, fit_orders, T):
     """
     Single compact table: for every temperature show the AICc-best
-    polynomial order for quarks and diquarks side by side.
+    polynomial order for quarks and the sigma channel side by side.
 
-    T [MeV] | Best order (quarks) | Best order (diquarks)
+    T [MeV] | Best order (quarks) | Best order (sigma)
     """
     print("\nAICc BEST-ORDER SUMMARY")
     print("-" * 46)
-    print(f"{'T [MeV]':>10}  {'Quarks':>10}  {'Diquarks':>10}")
+    print(f"{'T [MeV]':>10}  {'Quarks':>10}  {'Sigma':>10}")
     print("-" * 46)
     for iT, temp in enumerate(T):
         bq = _best_order(results_q, fit_orders, iT)
@@ -340,7 +344,7 @@ def plot_model_selection(results_q, results_d, fit_orders, T):
     degrees = np.array(fit_orders)
     n_T = len(T)
 
-    for label, results in [("Quarks", results_q), ("Diquarks", results_d)]:
+    for label, results in [("Quarks", results_q), ("Sigma", results_d)]:
 
         # --- Mean line plots (standalone-script style) ---
         fig, axes = plt.subplots(1, 3, figsize=(15, 4))
@@ -395,7 +399,7 @@ def plot_second_derivative_sensitivity(results_q, results_d, fit_orders, T):
 
     for ax, results, label in [
         (axes[0], results_q, "Quarks"),
-        (axes[1], results_d, "Diquarks"),
+        (axes[1], results_d, "Sigma"),
     ]:
         for iT in PLOT_T_INDICES:
             temp = T[iT]
@@ -417,7 +421,7 @@ def plot_chi2_order_sensitivity(results_q, results_d, fit_orders, T):
 
     for ax, results, label in [
         (axes[0], results_q, "Quarks"),
-        (axes[1], results_d, "Diquarks"),
+        (axes[1], results_d, "Sigma"),
     ]:
         for ci, degree in enumerate(fit_orders):
             ax.plot(
@@ -436,7 +440,7 @@ def plot_chi2_order_sensitivity(results_q, results_d, fit_orders, T):
 
 def plot_3d_pressures(P_q, P_d, T, MU_FRAC_arr, P_q_vac):
     """
-    Two 3-D surface plots: P_q/T^4 and P_d/T^4 over the (mu, T) grid.
+    Two 3-D surface plots: P_q/T^4 and P_sigma/T^4 over the (mu, T) grid.
     Axes are anchored at (mu=0, T=T_min, Z=0) so the origin is visible.
     """
     from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
@@ -450,7 +454,7 @@ def plot_3d_pressures(P_q, P_d, T, MU_FRAC_arr, P_q_vac):
 
     for title, Z, cmap in [
         (r"$P_q / T^4$", Pq_norm, "viridis"),
-        (r"$P_d / T^4$", Pd_norm, "plasma"),
+        (r"$P_\sigma / T^4$", Pd_norm, "plasma"),
     ]:
         fig = plt.figure(figsize=(10, 7))
         ax  = fig.add_subplot(111, projection="3d")
@@ -504,7 +508,7 @@ def plot_best_chi(results_q, results_d, fit_orders, T):
     """
     Two-panel figure: chi_2 (left) and chi_4 (right) vs T.
     At each temperature the AICc-best order is chosen independently
-    for quarks and diquarks; their values and sum are plotted.
+    for quarks and the sigma channel; their values and sum are plotted.
     """
     colors = {"q": "tab:blue", "d": "tab:orange", "sum": "black"}
 
@@ -531,7 +535,7 @@ def plot_best_chi(results_q, results_d, fit_orders, T):
 
     for ax, yq, yd, n in [(ax2, chi2_q, chi2_d, 2), (ax4, chi4_q, chi4_d, 4)]:
         ax.plot(T, yq,      "-",  color=colors["q"],   lw=1.8, label="Quarks")
-        ax.plot(T, yd,      "--", color=colors["d"],   lw=1.8, label="Diquarks")
+        ax.plot(T, yd,      "--", color=colors["d"],   lw=1.8, label="Sigma")
         ax.plot(T, yq + yd, ":",  color=colors["sum"], lw=1.8, label="Total")
         ax.axhline(0, color="gray", lw=0.6)
         ax.set_xlabel("T [MeV]")
@@ -565,7 +569,7 @@ def plot_pressures_and_chis(
 
     ax = axes[0]
     ax.plot(T, Pq_norm,     "-",  color=colors["q"],   label="Quarks")
-    ax.plot(T, Pd_norm,     "--", color=colors["d"],   label="Diquarks")
+    ax.plot(T, Pd_norm,     "--", color=colors["d"],   label="Sigma")
     ax.plot(T, Ptotal_norm, ":",  color=colors["sum"], label="Total")
     ax.set(xlabel="T [MeV]", ylabel=r"$P/T^4$", title="Normalized pressure")
     ax.grid(alpha=0.3)
@@ -577,7 +581,7 @@ def plot_pressures_and_chis(
         q = results_q[degree]["chis"][:, idx]
         d = results_d[degree]["chis"][:, idx]
         ax.plot(T, q,   "-",  color=colors["q"],   label="Quarks")
-        ax.plot(T, d,   "--", color=colors["d"],   label="Diquarks")
+        ax.plot(T, d,   "--", color=colors["d"],   label="Sigma")
         ax.plot(T, q+d, ":",  color=colors["sum"], label="Total")
         ax.set(
             xlabel="T [MeV]",
@@ -589,13 +593,14 @@ def plot_pressures_and_chis(
         ax.legend(fontsize=8)
 
     fig.suptitle(
-        f"{model_label} + diquark BU | best order {degree} | "
+        f"{model_label} + sigma BU | best order {degree} | "
         f"aS={args.aS:g}, gv={args.gv:g}, gd={args.gd:g}"
     )
     fig.tight_layout()
     fname = os.path.join(HERE, f"chi_best_order{degree}.png")
-    fig.savefig(fname, dpi=150)
-    print(f"Saved {fname}")
+    if args.save_plot:
+        fig.savefig(fname, dpi=150)
+        print(f"Saved {fname}")
     return degree
 
 
@@ -604,21 +609,68 @@ def plot_pressures_and_chis(
 # ============================================================
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description=(
+            "Taylor susceptibilities chi_n = d^n(P/T^4)/d(mu/T)^n at mu = 0 from\n"
+            "even-polynomial fits of quark and sigma-meson pressures in mu.\n\n"
+            "Grid (module constants, not CLI): T in TRANGE (10, 25 points in\n"
+            "[180, 270), 270 MeV), quark mu = x*T with x in MU_FRAC =\n"
+            "linspace(0, 1, 10). Gap solutions by torch_thermo_diquark.\n"
+            "solve_point_continuation; the mean-field pressure is -Omega (vacuum\n"
+            "subtracted using T = 1 MeV, mu = 0) and the fluctuation pressure is\n"
+            "torch_thermo_diquark.Sigma_pressure, the sigma-meson channel ('_sigma'\n"
+            "in all outputs; internally the '_d' arrays) (device auto: cuda > mps > cpu,\n"
+            "N_p=584, N_k=90, dz=0.5). The run aborts if a gap residual exceeds\n"
+            "MeanField_Potential.SOLVER_TOL.\n\n"
+            "For each T, P/T^4 is fitted with even polynomials of order 2..--order;\n"
+            "AICc/BIC/LOOCV pick the best order (per T, and on average).\n\n"
+            "Writes into the scripts directory:\n"
+            "  chi_best_order<N>.png        P/T^4 and chi_2..chi_8 at best average order (--save-plot)\n"
+            "  pressure_grid.csv            T, mu, Pq/T^4, Psigma/T^4 on the full grid\n"
+            "  chi_best_per_T.csv           per-T AICc-best order and chi_2..chi_8\n"
+            "  chi_best_avg_order<N>.csv    pressures, chi_n +- err and fit metrics\n"
+            "and opens the 3-D pressure and chi_2/chi_4 figures. Units: MeV, P in MeV^4."
+        ),
+        epilog=(
+            "examples:\n"
+            "  python chi_fit_study.py\n"
+            "  python chi_fit_study.py --no-polyakov --order 8\n"
+            "  python chi_fit_study.py --aS 6 --gv 0.5 --gd 0.75 --order 12\n"
+        ),
+        formatter_class=type("HelpFmt", (argparse.ArgumentDefaultsHelpFormatter,
+                                         argparse.RawDescriptionHelpFormatter), {}),
+    )
     ap.add_argument(
         "--polyakov",
         action=argparse.BooleanOptionalAction,
-        default=True
+        default=True,
+        help="PNJL mean field (--polyakov, T0 = 270 MeV) or NJL with "
+             "l=lbar=1 (--no-polyakov)."
     )
-    ap.add_argument("--aS",   type=float, default=5.0)
-    ap.add_argument("--gv",   type=float, default=1e-6)
-    ap.add_argument("--gd",   type=float, default=1e-6)
+    ap.add_argument("--aS",   type=float, default=5.0, metavar="STATE",
+                    help="Parameter-set / form-factor index: selects (Lambda, "
+                         "Gs, m0) from MeanField_Potential.variable_map "
+                         "(0,2,3,4,5,6) and the form factor (aV=aD=5 fixed).")
+    ap.add_argument("--gv",   type=float, default=1e-6,
+                    help="Vector coupling ratio Gv/Gs.")
+    ap.add_argument("--gd",   type=float, default=1e-6,
+                    help="Diquark coupling ratio Gd/Gs. Passed to the solver "
+                         "but enters neither the (non-superconducting) gap "
+                         "equations nor Sigma_pressure (which uses Gs); in "
+                         "practice only shown in the plot title.")
     ap.add_argument(
         "--order",
         type=int,
         choices=FIT_ORDERS,
-        default=18
+        default=18,
+        help="Highest even polynomial order to fit (orders 2..ORDER are "
+             "compared). With the 10 mu points of MU_FRAC, orders 16 and 18 "
+             "leave n-k-1 <= 0, so their AICc is NaN and they never win the "
+             "AICc selection (BIC/LOOCV are still reported)."
     )
+    ap.add_argument("--save-plot", action="store_true",
+                    help="also write chi_best_order<N>.png to the scripts "
+                         "dir (off by default: figures are only shown)")
     args = ap.parse_args()
 
     fit_orders = [o for o in FIT_ORDERS if o <= args.order]
@@ -627,7 +679,7 @@ def main():
     start = time.perf_counter()
 
     P_q = np.zeros((n_mu, n_T))
-    P_d = np.zeros((n_mu, n_T))
+    P_d = np.zeros((n_mu, n_T))   # sigma-meson pressure (Sigma_pressure)
 
     # --------------------------------------------------------
     # Vacuum reference
@@ -637,9 +689,9 @@ def main():
         warm_start=None, warm_mu=0.0, polyakov=args.polyakov
     )
     P_q_vac = float(np.real(
-        -nl.Potential_PNJL(sol, 1.0, 0.0, 270)
+        -mf.Potential_PNJL(sol, 1.0, 0.0, 270)
         if args.polyakov
-        else -nl.Potential_NJL(sol[2:], 1.0, 0.0)
+        else -mf.Potential_NJL(sol[2:], 1.0, 0.0)
     ))
     print(f"Model: {model} | P_vac={P_q_vac:.5e}")
     print(f"MU_FRAC={MU_FRAC}")
@@ -665,21 +717,21 @@ def main():
 
             if args.polyakov:
                 residuals = [
-                    nl.m_constraint_PNJL(sol, temp, mu),
-                    nl.mu_star_constraint_PNJL(sol, temp, mu),
-                    nl.l_constraint_PNJL(sol, temp, mu),
-                    nl.lbar_constraint_PNJL(sol, temp, mu)
+                    mf.m_constraint_PNJL(sol, temp, mu),
+                    mf.mu_star_constraint_PNJL(sol, temp, mu),
+                    mf.l_constraint_PNJL(sol, temp, mu),
+                    mf.lbar_constraint_PNJL(sol, temp, mu)
                 ]
-                P_q[im, iT] = -nl.Potential_PNJL(sol, temp, mu, 270)
+                P_q[im, iT] = -mf.Potential_PNJL(sol, temp, mu, 270)
             else:
                 residuals = [
-                    nl.m_constraint_NJL(sol[2:], temp, mu),
-                    nl.mu_star_constraint_NJL(sol[2:], temp, mu)
+                    mf.m_constraint_NJL(sol[2:], temp, mu),
+                    mf.mu_star_constraint_NJL(sol[2:], temp, mu)
                 ]
-                P_q[im, iT] = -nl.Potential_NJL(sol[2:], temp, mu)
+                P_q[im, iT] = -mf.Potential_NJL(sol[2:], temp, mu)
 
             res = np.linalg.norm(residuals)
-            if res >= nl.SOLVER_TOL:
+            if res >= mf.SOLVER_TOL:
                 raise RuntimeError(
                     f"Unconverged T={temp:g}, mu/T={x:g}, "
                     f"residual={res:.2e}"
@@ -710,7 +762,7 @@ def main():
     # --------------------------------------------------------
     print("\nFitting quark pressures...")
     rq = fit_chis(P_q, fit_orders)
-    print("Fitting diquark pressures...")
+    print("Fitting sigma pressures...")
     rd = fit_chis(P_d, fit_orders)
 
     # --------------------------------------------------------
@@ -722,7 +774,7 @@ def main():
     # Plots
     # --------------------------------------------------------
 
-    # 1. 3-D surfaces of P_q/T^4 and P_d/T^4.
+    # 1. 3-D surfaces of P_q/T^4 and P_sigma/T^4.
     plot_3d_pressures(P_q, P_d, T, MU_FRAC, P_q_vac)
 
     # 2. chi_2 and chi_4 from per-T AICc-best order.
@@ -737,7 +789,7 @@ def main():
     print(f"  (Best average order: {best_deg})")
 
     # --------------------------------------------------------
-    # Save pressure grid CSV: T, mu, P_q/T^4, P_d/T^4
+    # Save pressure grid CSV: T, mu, P_q/T^4, P_sigma/T^4
     # One row per (T, mu) pair — full grid, not just mu=0.
     # --------------------------------------------------------
     rows = []
@@ -753,8 +805,8 @@ def main():
     np.savetxt(
         pressure_csv, rows,
         delimiter=",",
-        header="T,mu,Pq_over_T4,Pd_over_T4",
-        comments="", fmt="%.10e"
+        header="T,mu,Pq_over_T4,Psigma_over_T4",
+        comments="#", fmt="%.10e"
     )
     print(f"Saved {pressure_csv}")
 
@@ -766,11 +818,11 @@ def main():
         "MU_FRAC":  MU_FRAC,
         "FIT_ORDERS": np.asarray(fit_orders),
         "P_q":      P_q,
-        "P_d":      P_d,
+        "P_sigma":  P_d,
         "P_q_vac":  P_q_vac,
     }
     for degree in fit_orders:
-        for sector, results in [("q", rq), ("d", rd)]:
+        for sector, results in [("q", rq), ("sigma", rd)]:
             for key in [
                 "chis", "errs", "rmse", "r2",
                 "aicc", "bic", "loo_rmse", "rank",
@@ -779,15 +831,12 @@ def main():
                 data[f"{key}_{sector}_{degree}"] = results[degree][key]
 
     npz_path = os.path.join(HERE, "chi_fit_study.npz")
-    np.savez(npz_path, **data)
-    print(f"\nSaved {npz_path}")
 
     # --------------------------------------------------------
     # Save CSV 1: per-T best-order chi values
     # At each temperature the AICc-winning order for quarks and
-    # diquarks may differ; we pick each sector's own best order.
-    # Columns: T, best_order_q, best_order_d, chi2_q, chi4_q, ...,
-    #          chi2_d, chi4_d, ..., chi2_total, chi4_total, ...
+    # sigma may differ; we pick each sector's own best order.
+    # Columns: T, best_order_q, best_order_sigma, chi2_q, chi2_sigma, chi2_total, ...
     # The highest chi_n included is whichever best order is larger.
     # --------------------------------------------------------
     max_chi_n = 8   # cap at chi_8 for readability; raise if needed
@@ -809,9 +858,9 @@ def main():
             row += [cq, cd, cq + cd if np.isfinite(cq) and np.isfinite(cd) else np.nan]
         best_csv_rows.append(row)
 
-    chi_headers = ["T", "best_order_q", "best_order_d"]
+    chi_headers = ["T", "best_order_q", "best_order_sigma"]
     for n in range(2, max_chi_n + 1, 2):
-        chi_headers += [f"chi{n}_q", f"chi{n}_d", f"chi{n}_total"]
+        chi_headers += [f"chi{n}_q", f"chi{n}_sigma", f"chi{n}_total"]
 
     best_chi_csv = os.path.join(HERE, "chi_best_per_T.csv")
     np.savetxt(
@@ -826,8 +875,8 @@ def main():
     # --------------------------------------------------------
     columns = [T, Pq, Pd, Pq + Pd, Pq_norm, Pd_norm, Ptotal_norm]
     headers = [
-        "T", "P_q", "P_d", "P_total",
-        "Pq_over_T4", "Pd_over_T4", "Ptotal_over_T4"
+        "T", "P_q", "P_sigma", "P_total",
+        "Pq_over_T4", "Psigma_over_T4", "Ptotal_over_T4"
     ]
     for j, n in enumerate(range(2, best_deg + 1, 2)):
         q, d = rq[best_deg], rd[best_deg]
@@ -838,10 +887,10 @@ def main():
         ])
         headers.extend([
             f"chi{n}_q", f"err_chi{n}_q",
-            f"chi{n}_d", f"err_chi{n}_d",
+            f"chi{n}_sigma", f"err_chi{n}_sigma",
             f"chi{n}_total",
         ])
-    for sector, res in [("q", rq), ("d", rd)]:
+    for sector, res in [("q", rq), ("sigma", rd)]:
         for metric in ["rmse", "r2", "aicc", "bic", "loo_rmse", "d2_dmu2"]:
             columns.append(res[best_deg][metric])
             headers.append(f"{metric}_{sector}")
