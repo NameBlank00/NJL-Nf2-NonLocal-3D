@@ -556,7 +556,9 @@ def diquark_pressure(point, device='mps', q_max=10000.0, n_gl=64,
     debug_Iq = False
 
     T = point['T']
-    y = point['fugacities']
+    # Bose weight 1/(e^{z/T} y_a y_b - 1) needs y = 1/x_a for a diquark of
+    # colour phases x_a x_b (x_a = roots(l, lbar), quarks carry Phi = l).
+    y = [1.0 / complex(v) for v in point['fugacities']]
     total = 0.0 + 0.0j
     per_q = {}
 
@@ -735,7 +737,9 @@ def diquark_pressure_Negative_Holes_no_bose(
     debug_Iq = False
 
     T = point['T']
-    y = point['fugacities']
+    # Bose weight 1/(e^{z/T} y_a y_b - 1) needs y = 1/x_a for a diquark of
+    # colour phases x_a x_b (x_a = roots(l, lbar), quarks carry Phi = l).
+    y = [1.0 / complex(v) for v in point['fugacities']]
 
     total = 0.0 + 0.0j
     per_q = {}
@@ -1276,7 +1280,9 @@ def diquarkExact_pressure(
     """P_diq = Re sum_pairs 1/(4 pi^3) int dq q^2 int dz Disc * bose."""
     debug_Iq = False
     T = point['T']
-    y = point['fugacities']
+    # Bose weight 1/(e^{z/T} y_a y_b - 1) needs y = 1/x_a for a diquark of
+    # colour phases x_a x_b (x_a = roots(l, lbar), quarks carry Phi = l).
+    y = [1.0 / complex(v) for v in point['fugacities']]
     total = 0.0 + 0.0j
     per_q = {}
     term_re = {}
@@ -1504,7 +1510,9 @@ def diquarkExact_pressure_schemeI(
     """P_diq = Re sum_pairs 1/(4 pi^3) int dq q^2 int dz Disc * bose."""
     debug_Iq = False
     T = point['T']
-    y = point['fugacities']
+    # Bose weight 1/(e^{z/T} y_a y_b - 1) needs y = 1/x_a for a diquark of
+    # colour phases x_a x_b (x_a = roots(l, lbar), quarks carry Phi = l).
+    y = [1.0 / complex(v) for v in point['fugacities']]
     total = 0.0 + 0.0j
     per_q = {}
     term_re = {}

@@ -298,8 +298,12 @@ def _meson_dN(kin, T, l, lbar, trivial, include_diag, include_mixed):
             return ex**3 / (1.0 + ex**3)
         ex2 = ex * ex
         ex3 = ex2 * ex
-        return (lbar * ex + 2.0 * l * ex2 + ex3) / (
-            1.0 + 3 * lbar * ex + 3 * l * ex2 + ex3)
+        # Quarks carry Phi = l (MeanField_Potential convention:
+        # f+ = (l y + 2 lbar y^2 + y^3) / (1 + 3 l y + 3 lbar y^2 + y^3)).
+        # n_B = occupations(E - mu) is the quark occupation; n_A at -E - mu
+        # gives 1 - (antiquark occupation, l <-> lbar) automatically.
+        return (l * ex + 2.0 * lbar * ex2 + ex3) / (
+            1.0 + 3 * l * ex + 3 * lbar * ex2 + ex3)
 
     n_A = occupations(-Ep - mup)
     n_B = occupations(Ep - mup)
@@ -1123,7 +1127,10 @@ class TorchDeltaCalculator: #(p, p - q)
         self.complex_dtype = torch.complex64 if device == 'mps' else torch.complex128
         self.sigma = sigma
         self.omega = omega
-        self.y = [complex(v) for v in fugacities]
+        # fugacities = Polyakov-loop eigenvalues x_a (mean = l, the quark
+        # convention of MeanField_Potential.roots(l, lbar)). The occupation
+        # formulas below give quark legs fugacity 1/y, so store y = 1/x_a.
+        self.y = [1.0 / complex(v) for v in fugacities]
         self.Lambda = Lambda
         self.Gd = Gd if Gd is not None else Gs
         self.m0 = m0
@@ -1389,7 +1396,10 @@ class TorchDeltaExactCalculator:
 
         self.sigma = sigma
         self.omega = omega
-        self.y = [complex(v) for v in fugacities]
+        # fugacities = Polyakov-loop eigenvalues x_a (mean = l, the quark
+        # convention of MeanField_Potential.roots(l, lbar)). The occupation
+        # formulas below give quark legs fugacity 1/y, so store y = 1/x_a.
+        self.y = [1.0 / complex(v) for v in fugacities]
         self.Lambda = Lambda
         self.Gd = Gd if Gd is not None else Gs
         self.m0 = m0
@@ -2025,7 +2035,10 @@ class TorchDiquarkDiscontinuityCalculator:
 
         self.sigma = sigma
         self.omega = omega
-        self.y = [complex(v) for v in fugacities]
+        # fugacities = Polyakov-loop eigenvalues x_a (mean = l, the quark
+        # convention of MeanField_Potential.roots(l, lbar)). The occupation
+        # formulas below give quark legs fugacity 1/y, so store y = 1/x_a.
+        self.y = [1.0 / complex(v) for v in fugacities]
         self.Lambda = Lambda
         self.Gd = Gd if Gd is not None else Gs
         self.m0 = m0
